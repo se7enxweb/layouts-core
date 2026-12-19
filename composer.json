@@ -1,6 +1,6 @@
 {
     "name": "se7enxweb/layouts-core",
-    "description": "Netgen Layouts core fork with PHP 8.4 private(set) Twig accessor compatibility.",
+    "description": "Exponential Platform Layouts core fork with PHP 8.4 private(set) Twig accessor compatibility.",
     "license": "MIT",
     "replace": {
         "netgen/layouts-core": "self.version"
