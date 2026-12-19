@@ -123,6 +123,17 @@ jobs:
 
       - run: composer config extra.symfony.require ${{ matrix.symfony }}
 
+      # The PHP 7.4 legs use 7x Synergy, the maintained fork of Symfony that
+      # replaces symfony/*, instead of the upstream 3.4 and 5.4 packages
+      - run: composer require --no-update se7enxweb/synergy:3.4.62
+        if: ${{ matrix.php == '7.4' && matrix.symfony == '~3.4.0' }}
+      # symfony/runtime is only needed by the Symfony 5.4 and 6.4 test application
+      # and conflicts with the dotenv component Synergy 3.4 ships
+      - run: composer remove --dev --no-update symfony/runtime
+        if: ${{ matrix.php == '7.4' && matrix.symfony == '~3.4.0' }}
+      - run: composer require --no-update se7enxweb/synergy:5.4.60
+        if: ${{ matrix.php == '7.4' && matrix.symfony == '~5.4.0' }}
+
       # Adds a dependency required for Symfony 3.4 script due to incompatibility
       # of symfony/proxy-manager-bridge and laminas/laminas-code
       - run: composer require --dev --no-update laminas/laminas-zendframework-bridge
