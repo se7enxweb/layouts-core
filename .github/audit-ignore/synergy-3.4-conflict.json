@@ -1,0 +1,21 @@
+{
+  "symfony/cache": "<3.4.62",
+  "symfony/config": "<3.4.62",
+  "symfony/doctrine-bridge": "<3.4.62",
+  "symfony/dom-crawler": "<3.4.62",
+  "symfony/expression-language": "<3.4.62",
+  "symfony/form": "<3.4.62",
+  "symfony/framework-bundle": "<3.4.62",
+  "symfony/http-foundation": "<3.4.62",
+  "symfony/http-kernel": "<3.4.62",
+  "symfony/monolog-bridge": "<3.4.62",
+  "symfony/routing": "<3.4.62",
+  "symfony/security-bundle": "<3.4.62",
+  "symfony/security-core": "<3.4.62",
+  "symfony/serializer": "<3.4.62",
+  "symfony/symfony": "<3.4.62",
+  "symfony/twig-bridge": "<3.4.62",
+  "symfony/validator": "<3.4.62",
+  "symfony/yaml": "<3.4.62",
+  "twig/twig": "<2.16.6 || >=3.0"
+}

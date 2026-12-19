@@ -124,16 +124,24 @@ jobs:
       - run: composer config extra.symfony.require ${{ matrix.symfony }}
 
       # The PHP 7.4 legs use 7x Synergy, the maintained fork of Symfony that
-      # replaces symfony/*, instead of the upstream 3.4 and 5.4 packages
-      - run: composer require --no-update se7enxweb/synergy:3.4.62
+      # replaces symfony/*, and the 7x fork of Twig instead of the upstream
+      # packages, which have no release for PHP 7.4 that Composer accepts.
+      # Composer matches advisories by the names a package replaces, so the
+      # advisories the forks fix are ignored by id. Every id in
+      # .github/audit-ignore names the fork release that carries the fix, and
+      # the conflict files keep the vulnerable upstream versions out.
+      - run: |
+          composer require --no-update se7enxweb/synergy:3.4.62
+          # symfony/runtime is only needed by the Symfony 5.4 and 6.4 test application
+          # and conflicts with the dotenv component Synergy 3.4 ships
+          composer remove --dev --no-update symfony/runtime
+          composer config --json audit.ignore "$(cat .github/audit-ignore/synergy-3.4.json)"
+          composer config --json conflict "$(cat .github/audit-ignore/synergy-3.4-conflict.json)"
         if: ${{ matrix.php == '7.4' && matrix.symfony == '~3.4.0' }}
-      # symfony/runtime is only needed by the Symfony 5.4 and 6.4 test application
-      # and conflicts with the dotenv component Synergy 3.4 ships
-      - run: composer remove --dev --no-update symfony/runtime
-        if: ${{ matrix.php == '7.4' && matrix.symfony == '~3.4.0' }}
-      # Upstream Twig supports PHP 7.4 only in versions with published advisories,
-      # the 7x fork of Twig 3.11 supports it and replaces twig/twig
-      - run: composer require --no-update se7enxweb/synergy:5.4.60 se7enxweb/twig:3.11.6
+      - run: |
+          composer require --no-update se7enxweb/synergy:5.4.60 se7enxweb/twig:3.11.6
+          composer config --json audit.ignore "$(cat .github/audit-ignore/twig-3.11.json)"
+          composer config --json conflict "$(cat .github/audit-ignore/twig-3.11-conflict.json)"
         if: ${{ matrix.php == '7.4' && matrix.symfony == '~5.4.0' }}
 
       # Adds a dependency required for Symfony 3.4 script due to incompatibility
