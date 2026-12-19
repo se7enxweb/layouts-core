@@ -14,11 +14,12 @@ jobs:
   tests:
     name: ${{ matrix.php }} / ${{ matrix.symfony }} / ${{ matrix.script }} / ${{ matrix.db }}
     runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.experimental == true }}
 
     strategy:
       fail-fast: false
       matrix:
-        php: ['7.4', '8.4']
+        php: ['7.4', '8.4', '8.6']
         symfony: ['~5.4.0', '~6.4.0']
         script: ['test', 'test-api']
         db: ['sqlite']
@@ -61,8 +62,16 @@ jobs:
             script: 'test-api-legacy'
             db: 'sqlite'
             deps: 'low'
+          - php: '8.7'
+            symfony: '~6.4.0'
+            script: 'test'
+            db: 'sqlite'
+            deps: 'normal'
+            experimental: true
         exclude:
           - php: '8.4'
+            symfony: '~3.4.0'
+          - php: '8.6'
             symfony: '~3.4.0'
           - php: '7.4'
             symfony: '~6.4.0'
