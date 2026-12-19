@@ -157,9 +157,9 @@ jobs:
         run: composer update --prefer-dist --prefer-lowest --prefer-stable
         if: ${{ matrix.deps == 'low' }}
 
-      # No upstream symfony/* or twig/twig package may be installed on the legs that ignore advisories
+      # No upstream copy of a package the forks replace may be installed on the legs that ignore advisories
       - run: |
-          if composer show -N | grep -E '^(symfony/|twig/twig$)'; then
+          if composer show -N | grep -E '^(symfony/(symfony|config|cache|doctrine-bridge|dom-crawler|expression-language|form|framework-bundle|http-foundation|http-kernel|monolog-bridge|routing|security-bundle|security-core|security-http|security-csrf|serializer|twig-bridge|twig-bundle|validator|yaml)|twig/twig)$'; then
             echo 'An upstream Symfony or Twig package is installed next to the forks'
             exit 1
           fi
