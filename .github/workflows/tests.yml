@@ -131,7 +131,9 @@ jobs:
       # and conflicts with the dotenv component Synergy 3.4 ships
       - run: composer remove --dev --no-update symfony/runtime
         if: ${{ matrix.php == '7.4' && matrix.symfony == '~3.4.0' }}
-      - run: composer require --no-update se7enxweb/synergy:5.4.60
+      # Upstream Twig supports PHP 7.4 only in versions with published advisories,
+      # the 7x fork of Twig 3.11 supports it and replaces twig/twig
+      - run: composer require --no-update se7enxweb/synergy:5.4.60 se7enxweb/twig:3.11.6
         if: ${{ matrix.php == '7.4' && matrix.symfony == '~5.4.0' }}
 
       # Adds a dependency required for Symfony 3.4 script due to incompatibility
