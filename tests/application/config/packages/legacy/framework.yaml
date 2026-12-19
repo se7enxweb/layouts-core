@@ -2,6 +2,11 @@ framework:
     secret: secret
     test: true
 
+    # Enabled by default only when the Symfony components are installed separately,
+    # not when a package that ships the full stack provides them
+    translator:
+        enabled: true
+
     session:
         storage_id: session.storage.mock_file
 
