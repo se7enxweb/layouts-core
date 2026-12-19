@@ -1,6 +1,6 @@
 {
     "name": "se7enxweb/layouts-core",
-    "description": "Netgen Layouts enables you to build and manage complex web pages in a simpler way and with less coding. This is the core of Netgen Layouts, its heart and soul.",
+    "description": "Exponential Platform Layouts enables you to build and manage complex web pages in a simpler way and with less coding. This is the core of Exponential Platform Layouts, its heart and soul.",
     "license": "MIT",
     "type": "symfony-bundle",
     "authors": [
