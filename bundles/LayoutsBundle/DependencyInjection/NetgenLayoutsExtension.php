@@ -131,7 +131,7 @@ final class NetgenLayoutsExtension extends Extension implements PrependExtension
     {
         $container->setParameter(
             'netgen_layouts.asset_version',
-            mb_substr(InstalledVersions::getReference('netgen/layouts-core') ?? '', 0, 8),
+            mb_substr(InstalledVersions::getReference('se7enxweb/layouts-core') ?? '', 0, 8),
         );
 
         $prependConfigs = [

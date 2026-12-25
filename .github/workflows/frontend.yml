@@ -43,6 +43,7 @@ jobs:
           composer-options: '--prefer-dist'
           ignore-cache: 'yes'
 
-      - run: yarn install
+      # node-releases, a data-only package, now declares Node 18; the build itself needs Node 14 (node-sass 4)
+      - run: yarn install --ignore-engines
 
       - run: yarn run ${{ matrix.script }}

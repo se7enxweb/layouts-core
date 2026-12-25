@@ -64,7 +64,7 @@ final class Kernel extends BaseKernel implements CompilerPassInterface
 
     public function configureContainer(ContainerConfigurator $container, LoaderInterface $loader, ContainerBuilder $builder): void
     {
-        $this->configureKernelContainer($container, $loader, $builder);
+        $this->configureKernelContainer($container);
 
         $configDir = $this->getConfigDir();
 

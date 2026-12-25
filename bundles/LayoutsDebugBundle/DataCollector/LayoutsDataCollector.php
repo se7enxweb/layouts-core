@@ -37,7 +37,7 @@ final class LayoutsDataCollector extends DataCollector
         private Environment $twig,
         string $edition,
     ) {
-        $coreVersion = InstalledVersions::getPrettyVersion('netgen/layouts-core') ?? '';
+        $coreVersion = InstalledVersions::getPrettyVersion('se7enxweb/layouts-core') ?? '';
         $this->data['version'] = sprintf('%s %s', $coreVersion, $edition);
         $this->data['docs_version'] = 'latest';
 
