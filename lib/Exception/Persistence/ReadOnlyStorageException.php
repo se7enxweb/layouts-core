@@ -1,0 +1,23 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Netgen\Layouts\Exception\Persistence;
+
+use Netgen\Layouts\Exception\Exception;
+use RuntimeException;
+
+use function sprintf;
+
+final class ReadOnlyStorageException extends RuntimeException implements Exception
+{
+    public static function cannotWrite(string $operation): self
+    {
+        return new self(
+            sprintf(
+                'Operation "%s" is not available: the layouts of this site are stored by Exponential Layouts and can only be edited in Exponential for now.',
+                $operation,
+            ),
+        );
+    }
+}
