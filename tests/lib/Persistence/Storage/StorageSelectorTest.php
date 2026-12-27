@@ -87,6 +87,17 @@ final class StorageSelectorTest extends TestCase
         }
     }
 
+    public function testConfiguredStorageIsUsed(): void
+    {
+        self::assertFalse((new StorageSelector($this->gateway, StorageSelector::STORAGE_PLATFORM))->useExponential());
+        self::assertTrue((new StorageSelector($this->gateway, StorageSelector::STORAGE_AUTO))->useExponential());
+
+        $this->createPlatformTable();
+        $this->databaseConnection->executeStatement('INSERT INTO nglayouts_layout (id) VALUES (1)');
+
+        self::assertTrue((new StorageSelector($this->gateway, StorageSelector::STORAGE_EXPONENTIAL))->useExponential());
+    }
+
     public function testAnswerIsKeptUntilReset(): void
     {
         $selector = new StorageSelector($this->gateway);
