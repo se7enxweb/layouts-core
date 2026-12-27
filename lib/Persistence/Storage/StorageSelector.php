@@ -7,7 +7,9 @@ namespace Netgen\Layouts\Persistence\Storage;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 
 /**
- * Decides which tables hold the layouts of the site when the storage is configured as "auto".
+ * Decides which tables hold the layouts of the site.
+ *
+ * The configured storage is used, unless it is configured as "auto".
  *
  * Platform tables which hold a layout always win. The Exponential Layouts tables are used only if there is
  * no layout in platform tables (or no platform tables at all) and Exponential has at least one layout made
@@ -26,15 +28,22 @@ final class StorageSelector
 
     private Gateway $gateway;
 
+    private string $storage;
+
     private ?bool $useExponential = null;
 
-    public function __construct(Gateway $gateway)
+    public function __construct(Gateway $gateway, string $storage = self::STORAGE_AUTO)
     {
         $this->gateway = $gateway;
+        $this->storage = $storage;
     }
 
     public function useExponential(): bool
     {
+        if ($this->storage !== self::STORAGE_AUTO) {
+            return $this->storage === self::STORAGE_EXPONENTIAL;
+        }
+
         return $this->useExponential ??= !$this->gateway->hasPlatformLayouts() && $this->gateway->hasSiteLayouts();
     }
 

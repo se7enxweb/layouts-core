@@ -55,6 +55,14 @@ services:
         tags:
             - { name: kernel.event_subscriber }
 
+    netgen_layouts.event_listener.http_cache.exponential_max_age:
+        class: Netgen\Bundle\LayoutsBundle\EventListener\HttpCache\ExponentialMaxAgeListener
+        arguments:
+            - "@netgen_layouts.persistence.storage_selector"
+            - "%netgen_layouts.http_cache.exponential_max_age%"
+        tags:
+            - { name: kernel.event_subscriber }
+
     netgen_layouts.event_listener.context:
         class: Netgen\Bundle\LayoutsBundle\EventListener\ContextListener
         arguments:

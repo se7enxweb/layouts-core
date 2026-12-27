@@ -140,6 +140,9 @@ final class NetgenLayoutsExtension extends Extension implements PrependExtension
             }
         }
 
+        // The complete HTTP cache configuration is removed when the container is compiled
+        $container->setParameter('netgen_layouts.http_cache.exponential_max_age', $config['http_cache']['exponential_max_age']);
+
         $this->registerAutoConfiguration($container);
 
         if (PHP_VERSION_ID >= 80000 && method_exists($container, 'registerAttributeForAutoconfiguration')) {

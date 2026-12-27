@@ -18,12 +18,13 @@ parameters:
     netgen_layouts.exponential.content_id_offset: 776
 
 services:
-    # Selection of the tables which hold the layouts, used when "netgen_layouts.storage" is set to "auto"
+    # Selection of the tables which hold the layouts
 
     netgen_layouts.persistence.storage_selector:
         class: Netgen\Layouts\Persistence\Storage\StorageSelector
         arguments:
             - "@netgen_layouts.persistence.exponential.gateway"
+            - "%netgen_layouts.storage%"
         tags:
             - { name: kernel.reset, method: reset }
 
@@ -67,6 +68,7 @@ services:
         arguments:
             - "@database_connection"
             - "@netgen_layouts.persistence.exponential.layout_type_filter"
+            - "@request_stack"
 
     # The registries are loaded when needed, since some of the definitions depend on services which use the handlers
     netgen_layouts.persistence.exponential.registries:

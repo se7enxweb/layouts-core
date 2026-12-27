@@ -6,19 +6,30 @@ namespace Netgen\Layouts\Persistence\Exponential;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\TableNotFoundException;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 use function array_column;
+use function array_fill_keys;
 use function array_filter;
+use function array_slice;
 use function array_values;
 use function count;
+use function in_array;
 use function mb_strtolower;
 use function mb_strtoupper;
+use function method_exists;
+use function serialize;
+use function usort;
 
 /**
  * Reads the tables of Exponential Layouts. It never writes.
  *
  * Every row is selected with all of its columns, as older versions of the extension do not have all of them
  * (e.g. the UUID of the block).
+ *
+ * While a page is being served, the rows are kept and read for all blocks known at that moment, instead of one block
+ * at a time. They are dropped with the request, and they are not kept at all outside of a request or if the request
+ * can change the data, so a process which serves many requests never uses the rows of an earlier one.
  *
  * @internal
  */
@@ -30,19 +41,34 @@ final class Gateway
 
     private const SAVEPOINT = 'exponential_layouts';
 
+    /**
+     * Tables which older versions of the extension do not have.
+     */
+    private const OPTIONAL_TABLES = ['explayouts_block_parameter_translation'];
+
+    /**
+     * Tables whose rows are referenced by the rows of other tables.
+     */
+    private const REFERENCED_TABLES = ['explayouts_zone', 'explayouts_block', 'explayouts_collection'];
+
     private Connection $connection;
 
     private LayoutTypeFilter $layoutTypeFilter;
+
+    private ?RequestStack $requestStack;
+
+    private ?RowCache $rowCache = null;
 
     /**
      * @var array<string, bool>
      */
     private array $tables = [];
 
-    public function __construct(Connection $connection, LayoutTypeFilter $layoutTypeFilter)
+    public function __construct(Connection $connection, LayoutTypeFilter $layoutTypeFilter, ?RequestStack $requestStack = null)
     {
         $this->connection = $connection;
         $this->layoutTypeFilter = $layoutTypeFilter;
+        $this->requestStack = $requestStack;
     }
 
     /**
@@ -72,6 +98,7 @@ final class Gateway
     public function reset(): void
     {
         $this->tables = [];
+        $this->rowCache = null;
     }
 
     /**
@@ -146,10 +173,14 @@ final class Gateway
      */
     public function loadZones(int $layoutId, int $status): array
     {
-        return $this->fetch(
+        $rows = $this->fetch(
             'SELECT * FROM explayouts_zone WHERE layout_id = ? AND status = ? ORDER BY position ASC, id ASC',
             [$layoutId, $status],
         );
+
+        $this->keepRows('explayouts_zone', $rows);
+
+        return $rows;
     }
 
     /**
@@ -157,7 +188,7 @@ final class Gateway
      */
     public function loadZone(int $zoneId): ?array
     {
-        return $this->fetch('SELECT * FROM explayouts_zone WHERE id = ?', [$zoneId])[0] ?? null;
+        return $this->fetchById('explayouts_zone', $zoneId);
     }
 
     /**
@@ -165,10 +196,14 @@ final class Gateway
      */
     public function loadLayoutZone(int $layoutId, string $identifier, int $status): ?array
     {
-        return $this->fetch(
+        $rows = $this->fetch(
             'SELECT * FROM explayouts_zone WHERE layout_id = ? AND identifier = ? AND status = ? ORDER BY id ASC',
             [$layoutId, $identifier, $status],
-        )[0] ?? null;
+        );
+
+        $this->keepRows('explayouts_zone', array_slice($rows, 0, 1));
+
+        return $rows[0] ?? null;
     }
 
     /**
@@ -196,10 +231,9 @@ final class Gateway
      */
     public function loadBlock(int $blockId, int $status): ?array
     {
-        return $this->fetch(
-            "SELECT * FROM explayouts_block WHERE id = ? AND status = ? AND definition_identifier <> ''",
-            [$blockId, $status],
-        )[0] ?? null;
+        $row = $this->fetchById('explayouts_block', $blockId);
+
+        return $row !== null && (int) $row['status'] === $status && (string) $row['definition_identifier'] !== '' ? $row : null;
     }
 
     /**
@@ -229,14 +263,20 @@ final class Gateway
      */
     public function loadZoneBlocks(array $zoneIds, int $status): array
     {
-        if (count($zoneIds) === 0) {
-            return [];
+        $rows = [];
+        foreach ($this->fetchByColumn('explayouts_block', 'zone_id', 'explayouts_zone', $zoneIds, 'position ASC, id ASC') as $zoneRows) {
+            $rows = [...$rows, ...$zoneRows];
         }
 
-        return $this->fetch(
-            'SELECT * FROM explayouts_block WHERE zone_id IN (?) AND status = ? ORDER BY position ASC, id ASC',
-            [$zoneIds, $status],
-            [Connection::PARAM_INT_ARRAY],
+        if (count($zoneIds) > 1) {
+            usort(
+                $rows,
+                static fn (array $row1, array $row2): int => [(int) $row1['position'], (int) $row1['id']] <=> [(int) $row2['position'], (int) $row2['id']],
+            );
+        }
+
+        return array_values(
+            array_filter($rows, static fn (array $row): bool => (int) $row['status'] === $status),
         );
     }
 
@@ -245,9 +285,11 @@ final class Gateway
      */
     public function loadChildBlocks(int $blockId, int $status): array
     {
-        return $this->fetch(
-            "SELECT * FROM explayouts_block WHERE parent_id = ? AND status = ? AND definition_identifier <> '' ORDER BY position ASC, id ASC",
-            [$blockId, $status],
+        return array_values(
+            array_filter(
+                $this->fetchByColumn('explayouts_block', 'parent_id', 'explayouts_block', [$blockId], 'position ASC, id ASC')[$blockId],
+                static fn (array $row): bool => (int) $row['status'] === $status && (string) $row['definition_identifier'] !== '',
+            ),
         );
     }
 
@@ -260,19 +302,11 @@ final class Gateway
      */
     public function loadBlockParameters(array $blockIds): array
     {
-        if (count($blockIds) === 0) {
-            return [];
-        }
-
-        $rows = $this->fetch(
-            'SELECT * FROM explayouts_block_parameter WHERE block_id IN (?) ORDER BY id ASC',
-            [$blockIds],
-            [Connection::PARAM_INT_ARRAY],
-        );
-
         $parameters = [];
-        foreach ($rows as $row) {
-            $parameters[(int) $row['block_id']][(string) $row['name']] = $row['value'] !== null ? (string) $row['value'] : null;
+        foreach ($this->fetchByColumn('explayouts_block_parameter', 'block_id', 'explayouts_block', $blockIds, 'id ASC') as $blockId => $rows) {
+            foreach ($rows as $row) {
+                $parameters[$blockId][(string) $row['name']] = $row['value'] !== null ? (string) $row['value'] : null;
+            }
         }
 
         return $parameters;
@@ -287,20 +321,11 @@ final class Gateway
      */
     public function loadBlockTranslations(array $blockIds): array
     {
-        if (count($blockIds) === 0) {
-            return [];
-        }
-
-        $rows = $this->fetchFromOptionalTable(
-            'explayouts_block_parameter_translation',
-            'SELECT * FROM explayouts_block_parameter_translation WHERE block_id IN (?) ORDER BY language_code ASC, id ASC',
-            [$blockIds],
-            [Connection::PARAM_INT_ARRAY],
-        );
-
         $translations = [];
-        foreach ($rows as $row) {
-            $translations[(int) $row['block_id']][(string) $row['language_code']][(string) $row['name']] = (string) $row['value'];
+        foreach ($this->fetchByColumn('explayouts_block_parameter_translation', 'block_id', 'explayouts_block', $blockIds, 'language_code ASC, id ASC') as $blockId => $rows) {
+            foreach ($rows as $row) {
+                $translations[$blockId][(string) $row['language_code']][(string) $row['name']] = (string) $row['value'];
+            }
         }
 
         return $translations;
@@ -311,7 +336,7 @@ final class Gateway
      */
     public function loadCollection(int $collectionId): ?array
     {
-        return $this->fetch('SELECT * FROM explayouts_collection WHERE id = ?', [$collectionId])[0] ?? null;
+        return $this->fetchById('explayouts_collection', $collectionId);
     }
 
     /**
@@ -319,7 +344,7 @@ final class Gateway
      */
     public function loadBlockCollection(int $blockId): ?array
     {
-        return $this->fetch('SELECT * FROM explayouts_collection WHERE block_id = ? ORDER BY id ASC', [$blockId])[0] ?? null;
+        return $this->fetchByColumn('explayouts_collection', 'block_id', 'explayouts_block', [$blockId], 'id ASC')[$blockId][0] ?? null;
     }
 
     /**
@@ -335,10 +360,7 @@ final class Gateway
      */
     public function loadCollectionItems(int $collectionId): array
     {
-        return $this->fetch(
-            'SELECT * FROM explayouts_collection_item WHERE collection_id = ? ORDER BY position ASC, id ASC',
-            [$collectionId],
-        );
+        return $this->fetchByColumn('explayouts_collection_item', 'collection_id', 'explayouts_collection', [$collectionId], 'position ASC, id ASC')[$collectionId];
     }
 
     /**
@@ -354,10 +376,7 @@ final class Gateway
      */
     public function loadCollectionQuery(int $collectionId): ?array
     {
-        return $this->fetch(
-            'SELECT * FROM explayouts_collection_query WHERE collection_id = ? ORDER BY id ASC',
-            [$collectionId],
-        )[0] ?? null;
+        return $this->fetchByColumn('explayouts_collection_query', 'collection_id', 'explayouts_collection', [$collectionId], 'id ASC')[$collectionId][0] ?? null;
     }
 
     /**
@@ -501,6 +520,98 @@ final class Gateway
     }
 
     /**
+     * @return array<string, mixed>|null
+     */
+    private function fetchById(string $table, int $id): ?array
+    {
+        return $this->fetchByColumn($table, 'id', $table, [$id], 'id ASC')[$id][0] ?? null;
+    }
+
+    /**
+     * Returns the rows by the value of the column, which holds an ID from the referenced table.
+     *
+     * @param int[] $ids
+     *
+     * @return array<int, array<int, array<string, mixed>>>
+     */
+    private function fetchByColumn(string $table, string $column, string $referencedTable, array $ids, string $order): array
+    {
+        $rowCache = $this->getRowCache();
+        $missingIds = $rowCache !== null ? $rowCache->getMissingIds($table, $column, $referencedTable, $ids) : $ids;
+
+        $fetchedRows = array_fill_keys($missingIds, []);
+
+        if (count($missingIds) > 0) {
+            $sql = 'SELECT * FROM ' . $table . ' WHERE ' . $column . ' IN (?) ORDER BY ' . $order;
+
+            $rows = in_array($table, self::OPTIONAL_TABLES, true) ?
+                $this->fetchFromOptionalTable($table, $sql, [$missingIds], [Connection::PARAM_INT_ARRAY]) :
+                $this->fetch($sql, [$missingIds], [Connection::PARAM_INT_ARRAY]);
+
+            foreach ($rows as $row) {
+                $fetchedRows[(int) $row[$column]][] = $row;
+            }
+
+            if ($rowCache !== null) {
+                foreach ($fetchedRows as $id => $idRows) {
+                    $rowCache->setRows($table, $column, $id, $idRows);
+                }
+
+                $this->keepRows($table, $rows);
+            }
+        }
+
+        $rowsById = [];
+        foreach ($ids as $id) {
+            $rowsById[$id] = $fetchedRows[$id] ?? ($rowCache !== null ? $rowCache->getRows($table, $column, $id) : null) ?? [];
+        }
+
+        return $rowsById;
+    }
+
+    /**
+     * Keeps the rows for the time of the request, together with their IDs.
+     *
+     * @param array<int, array<string, mixed>> $rows
+     */
+    private function keepRows(string $table, array $rows): void
+    {
+        $rowCache = $this->getRowCache();
+        if ($rowCache === null || !in_array($table, self::REFERENCED_TABLES, true)) {
+            return;
+        }
+
+        foreach ($rows as $row) {
+            $rowCache->addId($table, (int) $row['id']);
+            $rowCache->setRows($table, 'id', (int) $row['id'], [$row]);
+        }
+    }
+
+    /**
+     * Returns the rows kept for the current request, or null if the rows must not be kept.
+     */
+    private function getRowCache(): ?RowCache
+    {
+        $request = null;
+        if ($this->requestStack !== null) {
+            // Compatibility with Symfony 5.2 and lower
+            $request = method_exists($this->requestStack, 'getMainRequest') ?
+                $this->requestStack->getMainRequest() :
+                $this->requestStack->getMasterRequest();
+        }
+
+        if ($request === null || !in_array($request->getMethod(), ['GET', 'HEAD'], true)) {
+            return $this->rowCache = null;
+        }
+
+        if ($this->rowCache === null || !$this->rowCache->isFor($request)) {
+            $this->rowCache = new RowCache($request);
+        }
+
+        return $this->rowCache;
+    }
+
+    /**
      * @param mixed[] $parameters
      * @param mixed[] $types
      *
@@ -508,7 +619,20 @@ final class Gateway
      */
     private function fetch(string $sql, array $parameters = [], array $types = []): array
     {
-        return $this->connection->executeQuery($sql, $parameters, $types)->fetchAllAssociative();
+        $rowCache = $this->getRowCache();
+        $key = $rowCache !== null ? serialize([$sql, $parameters]) : '';
+
+        if ($rowCache !== null && isset($rowCache->results[$key])) {
+            return $rowCache->results[$key];
+        }
+
+        $rows = $this->connection->executeQuery($sql, $parameters, $types)->fetchAllAssociative();
+
+        if ($rowCache !== null) {
+            $rowCache->results[$key] = $rows;
+        }
+
+        return $rows;
     }
 
     /**

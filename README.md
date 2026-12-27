@@ -22,6 +22,16 @@ netgen_layouts:
 * `exponential`: always use `explayouts_*` tables.
 * `platform`: always use `nglayouts_*` tables.
 
+A change made in Exponential does not purge the HTTP cache in front of the platform. The pages whose layout is read
+from `explayouts_*` tables are therefore kept in shared caches for at most a minute. The limit is in seconds, and
+`null` turns it off:
+
+```yaml
+netgen_layouts:
+    http_cache:
+        exponential_max_age: 60
+```
+
 These layouts are read-only here for now. Every attempt to change one ends with
 `Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException`; edit them in Exponential. Blocks, query types
 and layout types which the application does not define do not break the page: such a block renders nothing, such
