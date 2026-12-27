@@ -8,6 +8,11 @@ use Netgen\Layouts\Persistence\Storage\StorageSelector;
 use Netgen\Layouts\Tests\Persistence\Exponential\TestCaseTrait;
 use PHPUnit\Framework\TestCase;
 
+use function array_reverse;
+use function file_get_contents;
+use function preg_match_all;
+use function sprintf;
+
 /**
  * @covers \Netgen\Layouts\Persistence\Exponential\Gateway
  * @covers \Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter
@@ -20,12 +25,12 @@ final class StorageSelectorTest extends TestCase
     protected function setUp(): void
     {
         $this->createExponentialDatabase();
-        $this->databaseConnection->executeStatement('DROP TABLE IF EXISTS nglayouts_layout');
+        $this->dropPlatformTables();
     }
 
     protected function tearDown(): void
     {
-        $this->databaseConnection->executeStatement('DROP TABLE IF EXISTS nglayouts_layout');
+        $this->dropPlatformTables();
         $this->closeExponentialDatabase();
     }
 
@@ -98,5 +103,22 @@ final class StorageSelectorTest extends TestCase
     private function createPlatformTable(): void
     {
         $this->databaseConnection->executeStatement('CREATE TABLE nglayouts_layout (id INTEGER NOT NULL)');
+    }
+
+    /**
+     * A database which is not in the memory can have the tables of other tests, which refer to each other.
+     */
+    private function dropPlatformTables(): void
+    {
+        $schema = (string) file_get_contents(
+            sprintf('%s/../../../_fixtures/schema/schema.%s.sql', __DIR__, $this->databaseServer),
+        );
+
+        preg_match_all('/^CREATE TABLE\W+(?:IF NOT EXISTS\W+)?(nglayouts_\w+)/m', $schema, $matches);
+
+        // The tables which refer to other tables come after them. Other tests create the tables again.
+        foreach (array_reverse($matches[1]) as $tableName) {
+            $this->databaseConnection->executeStatement('DROP TABLE IF EXISTS ' . $tableName);
+        }
     }
 }

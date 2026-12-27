@@ -39,7 +39,7 @@ final class IdentifierMap
         'sushi_bar' => ['gallery', 'sushi_bar'],
         'list_zigzag' => ['list', 'list_zigzag'],
         'list_accordion' => ['list', 'list_accordion'],
-        'product_highlight' => ['list', 'grid'],
+        'product_highlight' => ['list', 'list'],
         'exp_content_field' => ['ibexa_content_field', null],
     ];
 

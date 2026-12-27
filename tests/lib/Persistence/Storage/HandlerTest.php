@@ -6,6 +6,7 @@ namespace Netgen\Layouts\Tests\Persistence\Storage;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Result;
+use Netgen\Bundle\LayoutsDebugBundle\DataCollector\LayoutsDataCollector;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter;
 use Netgen\Layouts\Persistence\Handler\BlockHandlerInterface;
@@ -98,6 +99,17 @@ final class HandlerTest extends TestCase
         yield 'collection' => [CollectionHandlerInterface::class, CollectionHandler::class];
 
         yield 'layout resolver' => [LayoutResolverHandlerInterface::class, LayoutResolverHandler::class];
+    }
+
+    /**
+     * Every page fails in the debug mode if the collector asks for the handler of one storage.
+     */
+    public function testDebugCollectorAcceptsTheHandlerOfEveryStorage(): void
+    {
+        $type = (new ReflectionMethod(LayoutsDataCollector::class, '__construct'))->getParameters()[0]->getType();
+
+        self::assertInstanceOf(ReflectionNamedType::class, $type);
+        self::assertSame(LayoutHandlerInterface::class, $type->getName());
     }
 
     public function testDatabaseIsNotUsedBeforeTheFirstCall(): void

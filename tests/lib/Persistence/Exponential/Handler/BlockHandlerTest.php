@@ -74,8 +74,8 @@ final class BlockHandlerTest extends TestCase
         $blocks = $this->blockHandler->loadChildBlocks($this->blockHandler->loadBlock(-22, Value::STATUS_PUBLISHED));
 
         // The block below the row without a definition is shown directly in the zone
-        self::assertSame([201, 203, 207, 208, 209, 210, 211], $this->getIds($blocks));
-        self::assertSame([0, 1, 2, 3, 4, 5, 6], array_map(static fn (Block $block): ?int => $block->position, $blocks));
+        self::assertSame([201, 203, 207, 208, 209, 210, 211, 212], $this->getIds($blocks));
+        self::assertSame([0, 1, 2, 3, 4, 5, 6, 7], array_map(static fn (Block $block): ?int => $block->position, $blocks));
 
         foreach ($blocks as $block) {
             self::assertSame('root', $block->placeholder);
@@ -106,7 +106,7 @@ final class BlockHandlerTest extends TestCase
         $blocks = $this->blockHandler->loadLayoutBlocks($this->layoutHandler->loadLayout(2, Value::STATUS_PUBLISHED));
 
         self::assertSame(
-            [-20, -21, -22, 201, 203, 204, 205, 206, 207, 208, 209, 210, 211, -24, -23],
+            [-20, -21, -22, 201, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, -24, -23],
             $this->getIds($blocks),
         );
     }
@@ -176,6 +176,12 @@ final class BlockHandlerTest extends TestCase
         $gallery = $this->blockHandler->loadBlock(210, Value::STATUS_PUBLISHED);
         self::assertSame('gallery', $gallery->definitionIdentifier);
         self::assertSame('thumb_gallery', $gallery->viewType);
+
+        // The number of columns is not one of the options, for which the platform would have no template
+        $highlight = $this->blockHandler->loadBlock(212, Value::STATUS_PUBLISHED);
+        self::assertSame('list', $highlight->definitionIdentifier);
+        self::assertSame('list', $highlight->viewType);
+        self::assertSame(1, $highlight->parameters['en_GB']['number_of_columns']);
 
         // Unknown view types are replaced
         $list = $this->blockHandler->loadBlock(206, Value::STATUS_PUBLISHED);

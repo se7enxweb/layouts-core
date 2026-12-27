@@ -177,7 +177,16 @@ final class ParameterNormalizer
             return $item === '' ? null : $item;
         };
 
-        return is_array($value) ? array_map($normalize, $value) : $normalize($value);
+        if (is_array($value)) {
+            return array_map($normalize, $value);
+        }
+
+        $value = $normalize($value);
+
+        // The templates of the platform expect one of the options, e.g. to find the template for the number of columns
+        return $definition->isRequired() && !in_array($value, $options, true) ?
+            $definition->getType()->toHash($definition, $definition->getDefaultValue()) :
+            $value;
     }
 
     /**

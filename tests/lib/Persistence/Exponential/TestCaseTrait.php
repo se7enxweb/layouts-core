@@ -183,7 +183,7 @@ trait TestCaseTrait
                             'list' => $this->createBlockDefinition(
                                 'list',
                                 [
-                                    'number_of_columns' => [new ParameterType\ChoiceType(), ['multiple' => false, 'options' => ['1' => 1, '2' => 2, '3' => 3]], 1],
+                                    'number_of_columns' => [new ParameterType\ChoiceType(), ['multiple' => false, 'options' => ['1' => 1, '2' => 2, '3' => 3]], 1, [], true],
                                     'paged_collections:enabled' => [
                                         new ParameterType\Compound\BooleanType(),
                                         [],
@@ -304,7 +304,7 @@ trait TestCaseTrait
     }
 
     /**
-     * @param array<string, mixed> $parameters Parameter type, or the type, options, default value and sub-parameters
+     * @param array<string, mixed> $parameters Parameter type, or the type, options, default value, sub-parameters and if it is required
      *
      * @return array<string, \Netgen\Layouts\Parameters\ParameterDefinition>
      */
@@ -313,13 +313,14 @@ trait TestCaseTrait
         $definitions = [];
 
         foreach ($parameters as $name => $parameter) {
-            [$type, $options, $defaultValue, $children] = (is_array($parameter) ? $parameter : [$parameter]) + [null, [], null, []];
+            [$type, $options, $defaultValue, $children, $isRequired] = (is_array($parameter) ? $parameter : [$parameter]) + [null, [], null, [], false];
 
             $data = [
                 'name' => $name,
                 'type' => $type,
                 'options' => $options + ['translatable' => false],
                 'defaultValue' => $defaultValue,
+                'isRequired' => $isRequired,
             ];
 
             $definitions[$name] = $children !== [] ?
