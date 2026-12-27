@@ -62,6 +62,7 @@ final class Configuration implements ConfigurationInterface
             new ConfigurationNode\ApiKeysNode(),
             new ConfigurationNode\ValueTypeNode(),
             new ConfigurationNode\DebugNode(),
+            new ConfigurationNode\StorageNode(),
         ];
     }
 }
