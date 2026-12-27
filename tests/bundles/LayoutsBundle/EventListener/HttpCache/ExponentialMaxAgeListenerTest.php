@@ -58,7 +58,7 @@ final class ExponentialMaxAgeListenerTest extends TestCase
 
         $listener = new ExponentialMaxAgeListener(
             new StorageSelector(new Gateway($this->createMock(Connection::class), new LayoutTypeFilter([])), $storage),
-            ['exponential_max_age' => $maxAge],
+            $maxAge,
         );
 
         $listener->onKernelResponse(

@@ -25,13 +25,10 @@ final class ExponentialMaxAgeListener implements EventSubscriberInterface
 
     private ?int $maxAge;
 
-    /**
-     * @param array<string, mixed> $httpCacheConfig
-     */
-    public function __construct(StorageSelector $storageSelector, array $httpCacheConfig)
+    public function __construct(StorageSelector $storageSelector, ?int $maxAge)
     {
         $this->storageSelector = $storageSelector;
-        $this->maxAge = $httpCacheConfig['exponential_max_age'] ?? null;
+        $this->maxAge = $maxAge;
     }
 
     public static function getSubscribedEvents(): array
