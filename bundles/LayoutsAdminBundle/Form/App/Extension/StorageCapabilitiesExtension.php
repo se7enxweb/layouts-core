@@ -19,6 +19,8 @@ use function array_keys;
 
 /**
  * Disables the fields which the storage of the layouts cannot store. Disabled fields keep their value.
+ *
+ * Symfony 3.4 supports a single form type for each extension, so there is one service for each of the types.
  */
 final class StorageCapabilitiesExtension extends AbstractTypeExtension
 {
@@ -35,9 +37,12 @@ final class StorageCapabilitiesExtension extends AbstractTypeExtension
 
     private StorageCapabilities $storageCapabilities;
 
-    public function __construct(StorageCapabilities $storageCapabilities)
+    private string $extendedType;
+
+    public function __construct(StorageCapabilities $storageCapabilities, string $extendedType)
     {
         $this->storageCapabilities = $storageCapabilities;
+        $this->extendedType = $extendedType;
     }
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
@@ -58,6 +63,11 @@ final class StorageCapabilitiesExtension extends AbstractTypeExtension
                 $this->disable($builder->get($field));
             }
         }
+    }
+
+    public function getExtendedType(): string
+    {
+        return $this->extendedType;
     }
 
     public static function getExtendedTypes(): iterable
