@@ -1,12 +1,13 @@
 /* The layout editor when the layouts are stored by Exponential: actions which are not available look like it */
-.ngc .left-toolbar .js-layout-mapper,
-.ngc .collection-items[data-disabled='true'] {
+.ngc .left-toolbar .js-layout-mapper {
   opacity: .4;
+  cursor: default;
 }
 
-.ngc .left-toolbar .js-layout-mapper,
-.ngc .collection-items[data-disabled='true'] * {
-  cursor: default;
+/* Items and slots of lists do not have a view type of their own there */
+.ngc .collection-item .override-item-view-type,
+.ngc .collection-item .override-slot-view-type {
+  display: none;
 }
 
 .ngc .right-sidebar :disabled {

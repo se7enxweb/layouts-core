@@ -88,6 +88,27 @@ final class LayoutEditingTest extends JsonApiTestCase
         self::assertStringContainsString('shows the blocks of a shared layout', $refusal['message']);
     }
 
+    public function testRefusedItemIsExplained(): void
+    {
+        $this->send(Request::METHOD_POST, '/draft?html=false', Response::HTTP_CREATED);
+        $list = $this->sendBlock(
+            Request::METHOD_POST,
+            '?html=false',
+            Response::HTTP_CREATED,
+            ['block_type' => 'list', 'parent_position' => 0, 'layout_id' => self::LAYOUT_UUID, 'zone_identifier' => 'main'],
+        );
+
+        $url = '/' . $list['id'] . '/collections/default';
+        $refusal = $this->sendBlock(
+            Request::METHOD_POST,
+            $url . '/items',
+            Response::HTTP_UNPROCESSABLE_ENTITY,
+            ['items' => [['value' => 72, 'value_type' => 'my_value_type', 'position' => 0]]],
+        );
+        self::assertStringContainsString('items of the "my_value_type" type cannot be picked there', $refusal['message']);
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT count(*) FROM explayouts_collection_item WHERE value_id = 72'));
+    }
+
     public function testRefusedChangeIsExplained(): void
     {
         $this->send(Request::METHOD_DELETE, '', Response::HTTP_UNPROCESSABLE_ENTITY);

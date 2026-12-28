@@ -20,6 +20,7 @@ use function array_map;
 use function array_values;
 use function count;
 use function implode;
+use function json_encode;
 use function sha1;
 use function sprintf;
 use function time;
@@ -355,6 +356,80 @@ final class LayoutWriter
             ],
             [],
         );
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     */
+    public function updateCollection(int $collectionId, array $values): void
+    {
+        $this->connection->update('explayouts_collection', $values, ['id' => $collectionId]);
+        $this->gateway->reset();
+    }
+
+    /**
+     * Makes the query the source of the collection. Exponential knows a single query for each collection.
+     *
+     * @param array<string, mixed> $parameters
+     */
+    public function storeQuery(int $collectionId, string $type, array $parameters): void
+    {
+        $values = ['query_type' => $type, 'parameters' => (string) json_encode((object) $parameters)];
+
+        $queryId = $this->getIds($this->fetchRows('explayouts_collection_query', 'collection_id', [$collectionId]))[0] ?? null;
+        if ($queryId !== null) {
+            $this->connection->update('explayouts_collection_query', $values, ['id' => $queryId]);
+        } else {
+            $queryId = $this->insertCopy('explayouts_collection_query', ['collection_id' => $collectionId] + $values, []);
+        }
+
+        $this->checkRow('explayouts_collection_query', $queryId, $values);
+        $this->updateCollection($collectionId, ['collection_type' => 'dynamic']);
+    }
+
+    /**
+     * Makes the items picked by hand the source of the collection.
+     */
+    public function deleteQuery(int $collectionId): void
+    {
+        $this->deleteRows('explayouts_collection_query', 'collection_id', [$collectionId]);
+        $this->updateCollection($collectionId, ['collection_type' => 'manual']);
+    }
+
+    /**
+     * Adds an item to the collection and returns its ID. The position is set together with those of the other items.
+     */
+    public function createItem(int $collectionId, string $valueType, int $valueId): int
+    {
+        $itemId = $this->insertCopy(
+            'explayouts_collection_item',
+            ['collection_id' => $collectionId, 'position' => 0, 'value_type' => $valueType, 'value_id' => $valueId, 'item_type' => 'manual'],
+            [],
+        );
+        $this->gateway->reset();
+
+        return $itemId;
+    }
+
+    /**
+     * @param array<int, int> $positions Positions by the ID of the item
+     */
+    public function updateItemPositions(array $positions): void
+    {
+        foreach ($positions as $itemId => $position) {
+            $this->connection->update('explayouts_collection_item', ['position' => $position], ['id' => $itemId]);
+        }
+
+        $this->gateway->reset();
+    }
+
+    /**
+     * @param int[] $itemIds
+     */
+    public function deleteItems(array $itemIds): void
+    {
+        $this->deleteRows('explayouts_collection_item', 'id', $itemIds);
+        $this->gateway->reset();
     }
 
     /**

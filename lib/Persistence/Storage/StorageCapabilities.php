@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Persistence\Storage;
 
+use Netgen\Layouts\Persistence\Exponential\Handler\CollectionHandler;
+use Netgen\Layouts\Persistence\Exponential\IdentifierMap;
+
+use function count;
 use function in_array;
 
 /**
@@ -21,8 +25,6 @@ final class StorageCapabilities
         'nglayouts:layout:delete',
         'nglayouts:layout:edit_description',
         'nglayouts:layout:link_zone',
-        'nglayouts:collection:edit',
-        'nglayouts:collection:items',
         'nglayouts:mapping:edit',
         'nglayouts:mapping:edit_group',
         'nglayouts:mapping:activate',
@@ -44,6 +46,30 @@ final class StorageCapabilities
     public function isLimited(): bool
     {
         return $this->storageSelector->useExponential();
+    }
+
+    /**
+     * Returns if a list can be filled by the query.
+     */
+    public function supportsQueryType(string $queryType): bool
+    {
+        return !$this->isLimited() || IdentifierMap::getCollectionQueryType($queryType) !== null;
+    }
+
+    /**
+     * Returns if the parameter of the query can have more than one value.
+     */
+    public function supportsQueryParameter(string $queryType, string $parameterName): bool
+    {
+        return !$this->isLimited() || count(IdentifierMap::getCollectionQueryValues($queryType)[$parameterName] ?? [true, false]) > 1;
+    }
+
+    /**
+     * Returns if items of the type can be picked for a list.
+     */
+    public function supportsItemType(string $valueType): bool
+    {
+        return !$this->isLimited() || $valueType === CollectionHandler::ITEM_VALUE_TYPE;
     }
 
     public function supports(string $change): bool

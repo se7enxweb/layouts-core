@@ -292,6 +292,30 @@ trait TestCaseTrait
                                 ),
                             ],
                         ),
+                        'content_by_topic' => QueryType::fromArray(
+                            [
+                                'type' => 'content_by_topic',
+                                'isEnabled' => true,
+                                'parameterDefinitions' => $this->createParameterDefinitions(
+                                    [
+                                        'use_topic_from_current_content' => [
+                                            new ParameterType\Compound\BooleanType(),
+                                            ['reverse' => true],
+                                            true,
+                                            ['topic_content_id' => new ParameterType\IntegerType()],
+                                        ],
+                                        'use_current_location' => [
+                                            new ParameterType\Compound\BooleanType(),
+                                            ['reverse' => true],
+                                            false,
+                                            ['parent_location_id' => new ParameterType\IntegerType()],
+                                        ],
+                                        'sort_type' => [new ParameterType\TextLineType(), [], 'date_published'],
+                                        'query_type' => [new ParameterType\TextLineType(), [], 'list'],
+                                    ],
+                                ),
+                            ],
+                        ),
                     ],
                 ),
                 'target_type' => new TargetTypeRegistry(

@@ -89,6 +89,68 @@ final class IdentifierMap
         'exp_component_lead' => [],
     ];
 
+    /**
+     * Queries which Exponential runs for the collection of a block, with their identifiers there and the parameters
+     * which it uses. Other queries of Exponential are only used in the parameters of a block.
+     */
+    private const COLLECTION_QUERY_TYPES = [
+        'ibexa_content_search' => [
+            'exponential_content_search',
+            [
+                'use_current_location',
+                'parent_location_id',
+                'sort_type',
+                'sort_direction',
+                'query_type',
+                'only_main_locations',
+                'exclude_current_location',
+                'filter_by_content_type',
+                'content_types',
+                'content_types_filter',
+                'filter_by_section',
+                'sections',
+                'filter_by_object_state',
+                'object_states',
+            ],
+        ],
+        'content_by_topic' => [
+            'content_by_topic',
+            [
+                'use_topic_from_current_content',
+                'topic_content_id',
+                'use_current_location',
+                'parent_location_id',
+                'sort_type',
+                'sort_direction',
+                'query_type',
+                'only_main_locations',
+                'filter_by_content_type',
+                'content_types',
+                'content_types_filter',
+                'filter_by_section',
+                'sections',
+                'filter_by_object_state',
+                'object_states',
+            ],
+        ],
+    ];
+
+    /**
+     * Parameters of such queries for which Exponential only knows some of the values. It acts as if the first one was
+     * set, whatever is stored.
+     */
+    private const COLLECTION_QUERY_VALUES = [
+        'content_by_topic' => [
+            'use_current_location' => [false],
+            'sort_type' => ['date_published', 'date_modified', 'content_name'],
+            'query_type' => ['tree'],
+            'only_main_locations' => [true],
+            'content_types_filter' => ['include'],
+            'filter_by_section' => [false],
+            'filter_by_object_state' => [false],
+        ],
+    ];
+
     private const QUERY_TYPES = [
         'exponential_content_search' => 'ibexa_content_search',
         'exp_content_relation_list' => 'ibexa_content_relation_list',
@@ -239,6 +301,32 @@ final class IdentifierMap
     public function isTranslatableInExponential(string $identifier, string $parameterName): bool
     {
         return in_array($parameterName, self::TRANSLATABLE_PARAMETERS[$identifier] ?? [$parameterName], true);
+    }
+
+    /**
+     * Returns the identifier of the query in Exponential, or null if Exponential does not run it for a collection.
+     */
+    public static function getCollectionQueryType(string $type): ?string
+    {
+        return self::COLLECTION_QUERY_TYPES[$type][0] ?? null;
+    }
+
+    /**
+     * Returns if Exponential uses the parameter when it runs the query for a collection.
+     */
+    public static function isCollectionQueryParameter(string $type, string $parameterName): bool
+    {
+        return in_array($parameterName, self::COLLECTION_QUERY_TYPES[$type][1] ?? [], true);
+    }
+
+    /**
+     * Returns the values which Exponential knows for parameters of the query. It knows all values of other parameters.
+     *
+     * @return array<string, array<int, bool|string>>
+     */
+    public static function getCollectionQueryValues(string $type): array
+    {
+        return self::COLLECTION_QUERY_VALUES[$type] ?? [];
     }
 
     public function getQueryType(string $type): string

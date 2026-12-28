@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension;
 
-use Netgen\Layouts\Collection\Form\CollectionEditType;
+use Netgen\Layouts\API\Values\Collection\Query;
 use Netgen\Layouts\Collection\Form\QueryEditType;
 use Netgen\Layouts\Layout\Form\EditType as LayoutEditType;
 use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
 use Symfony\Component\Form\AbstractTypeExtension;
 use Symfony\Component\Form\FormBuilderInterface;
-
-use function array_keys;
 
 /**
  * Disables the fields which the storage of the layouts cannot store. Disabled fields keep their value.
@@ -25,8 +23,6 @@ final class StorageCapabilitiesExtension extends AbstractTypeExtension
      */
     private const FIELDS = [
         'description' => 'nglayouts:layout:edit_description',
-        'offset' => 'nglayouts:collection:edit',
-        'limit' => 'nglayouts:collection:edit',
     ];
 
     private StorageCapabilities $storageCapabilities;
@@ -41,16 +37,19 @@ final class StorageCapabilitiesExtension extends AbstractTypeExtension
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        $fields = self::FIELDS;
-
-        if (isset($options['query'])) {
-            $fields['parameters'] = 'nglayouts:collection:edit';
-        }
-
-        foreach (array_keys($fields) as $field) {
-            if ($builder->has($field) && !$this->storageCapabilities->supports($fields[$field])) {
+        foreach (self::FIELDS as $field => $change) {
+            if ($builder->has($field) && !$this->storageCapabilities->supports($change)) {
                 $this->disable($builder->get($field));
             }
+        }
+
+        $query = $options['query'] ?? null;
+        if ($query instanceof Query && $builder->has('parameters')) {
+            $queryType = $query->getQueryType()->getType();
+
+            $this->storageCapabilities->supportsQueryType($queryType) ?
+                $this->disableQueryParameters($builder->get('parameters'), $queryType) :
+                $this->disable($builder->get('parameters'));
         }
     }
 
@@ -63,9 +62,26 @@ final class StorageCapabilitiesExtension extends AbstractTypeExtension
     {
         return [
             LayoutEditType::class,
-            CollectionEditType::class,
             QueryEditType::class,
         ];
+    }
+
+    private function disableQueryParameters(FormBuilderInterface $builder, string $queryType): void
+    {
+        foreach ($builder->all() as $child) {
+            $isSupported = $this->storageCapabilities->supportsQueryParameter($queryType, $child->getName());
+
+            if ($child->has('_self')) {
+                // The parameters in a compound parameter have their own values
+                if (!$isSupported) {
+                    $this->disable($child->get('_self'));
+                }
+
+                $this->disableQueryParameters($child, $queryType);
+            } elseif (!$isSupported) {
+                $this->disable($child);
+            }
+        }
     }
 
     private function disable(FormBuilderInterface $builder): void

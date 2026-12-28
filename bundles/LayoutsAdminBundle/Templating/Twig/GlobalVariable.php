@@ -49,4 +49,20 @@ final class GlobalVariable
     {
         return $this->storageCapabilities === null || $this->storageCapabilities->supports($change);
     }
+
+    /**
+     * Returns if the storage of the layouts supports lists which are filled by the query.
+     */
+    public function supportsQueryType(string $queryType): bool
+    {
+        return $this->storageCapabilities === null || $this->storageCapabilities->supportsQueryType($queryType);
+    }
+
+    /**
+     * Returns if the storage of the layouts supports lists with items of the type.
+     */
+    public function supportsItemType(string $valueType): bool
+    {
+        return $this->storageCapabilities === null || $this->storageCapabilities->supportsItemType($valueType);
+    }
 }

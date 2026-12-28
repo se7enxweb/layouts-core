@@ -33,6 +33,8 @@ final class StorageCapabilitiesTest extends TestCase
         self::assertFalse($capabilities->isLimited());
         self::assertTrue($capabilities->supports('nglayouts:block:add'));
         self::assertTrue($capabilities->supports('nglayouts:mapping:edit'));
+        self::assertTrue($capabilities->supportsQueryType('ibexa_content_tags'));
+        self::assertTrue($capabilities->supportsItemType('ibexa_content'));
     }
 
     /**
@@ -57,10 +59,26 @@ final class StorageCapabilitiesTest extends TestCase
             ['nglayouts:block:add', true],
             ['nglayouts:block:delete', true],
             ['nglayouts:block:restore', true],
-            ['nglayouts:collection:edit', false],
+            ['nglayouts:collection:edit', true],
+            ['nglayouts:collection:items', true],
+            ['nglayouts:layout:link_zone', false],
             ['nglayouts:mapping:edit', false],
             ['nglayouts:mapping:activate', false],
         ];
+    }
+
+    public function testListsOfExponential(): void
+    {
+        $capabilities = $this->createCapabilities(StorageSelector::STORAGE_EXPONENTIAL);
+
+        self::assertTrue($capabilities->supportsQueryType('ibexa_content_search'));
+        self::assertTrue($capabilities->supportsQueryType('content_by_topic'));
+        self::assertFalse($capabilities->supportsQueryType('ibexa_content_tags'));
+        self::assertTrue($capabilities->supportsQueryParameter('ibexa_content_search', 'query_type'));
+        self::assertTrue($capabilities->supportsQueryParameter('content_by_topic', 'sort_type'));
+        self::assertFalse($capabilities->supportsQueryParameter('content_by_topic', 'query_type'));
+        self::assertTrue($capabilities->supportsItemType('ibexa_location'));
+        self::assertFalse($capabilities->supportsItemType('ibexa_content'));
     }
 
     private function createCapabilities(string $storage): StorageCapabilities
