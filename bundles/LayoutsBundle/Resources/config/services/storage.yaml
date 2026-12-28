@@ -32,6 +32,7 @@ services:
         class: Netgen\Layouts\Persistence\Storage\StorageCapabilities
         arguments:
             - "@netgen_layouts.persistence.storage_selector"
+            - "@netgen_layouts.persistence.exponential.gateway"
 
     netgen_layouts.persistence.auto.layout.handler:
         class: Netgen\Layouts\Persistence\Storage\LayoutHandler
@@ -155,6 +156,7 @@ services:
             - "@netgen_layouts.persistence.exponential.layout_loader"
             - "@netgen_layouts.persistence.exponential.identifier_map"
             - "@netgen_layouts.persistence.exponential.layout_writer"
+            - "@netgen_layouts.persistence.exponential.locale_mapper"
 
     netgen_layouts.persistence.exponential.block.handler:
         class: Netgen\Layouts\Persistence\Exponential\Handler\BlockHandler

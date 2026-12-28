@@ -11,6 +11,22 @@ services:
         tags:
             - { name: form.type_extension, extended_type: Netgen\Layouts\Layout\Form\EditType }
 
+    netgen_layouts.forms.extension.storage_capabilities.layout_create:
+        class: Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension\StorageCapabilitiesExtension
+        arguments:
+            - "@netgen_layouts.persistence.storage_capabilities"
+            - Netgen\Layouts\Layout\Form\CreateType
+        tags:
+            - { name: form.type_extension, extended_type: Netgen\Layouts\Layout\Form\CreateType }
+
+    netgen_layouts.forms.extension.storage_capabilities.layout_copy:
+        class: Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension\StorageCapabilitiesExtension
+        arguments:
+            - "@netgen_layouts.persistence.storage_capabilities"
+            - Netgen\Layouts\Layout\Form\CopyType
+        tags:
+            - { name: form.type_extension, extended_type: Netgen\Layouts\Layout\Form\CopyType }
+
     netgen_layouts.forms.extension.storage_capabilities.query_edit:
         class: Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension\StorageCapabilitiesExtension
         arguments:

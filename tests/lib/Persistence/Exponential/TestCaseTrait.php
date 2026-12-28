@@ -157,7 +157,7 @@ trait TestCaseTrait
 
     private function createLayoutHandler(): LayoutHandlerInterface
     {
-        return new LayoutHandler($this->gateway, $this->layoutLoader, $this->identifierMap, $this->layoutWriter);
+        return new LayoutHandler($this->gateway, $this->layoutLoader, $this->identifierMap, $this->layoutWriter, $this->localeMapper);
     }
 
     private function createBlockHandler(): BlockHandlerInterface

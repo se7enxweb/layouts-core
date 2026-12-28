@@ -6,10 +6,16 @@ namespace Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension;
 
 use Netgen\Layouts\API\Values\Collection\Query;
 use Netgen\Layouts\Collection\Form\QueryEditType;
+use Netgen\Layouts\Layout\Form\CopyType as LayoutCopyType;
+use Netgen\Layouts\Layout\Form\CreateType as LayoutCreateType;
 use Netgen\Layouts\Layout\Form\EditType as LayoutEditType;
 use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
 use Symfony\Component\Form\AbstractTypeExtension;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormInterface;
+use Symfony\Component\Form\FormView;
+
+use function array_keys;
 
 /**
  * Disables the fields which the storage of the layouts cannot store. Disabled fields keep their value.
@@ -53,6 +59,22 @@ final class StorageCapabilitiesExtension extends AbstractTypeExtension
         }
     }
 
+    /**
+     * Layout types which Exponential does not know are not offered.
+     */
+    public function finishView(FormView $view, FormInterface $form, array $options): void
+    {
+        if (!isset($view['layoutType'])) {
+            return;
+        }
+
+        foreach (array_keys($view['layoutType']->children) as $layoutType) {
+            if (!$this->storageCapabilities->supportsLayoutType((string) $layoutType)) {
+                unset($view['layoutType'][$layoutType]);
+            }
+        }
+    }
+
     public function getExtendedType(): string
     {
         return $this->extendedType;
@@ -62,6 +84,8 @@ final class StorageCapabilitiesExtension extends AbstractTypeExtension
     {
         return [
             LayoutEditType::class,
+            LayoutCreateType::class,
+            LayoutCopyType::class,
             QueryEditType::class,
         ];
     }

@@ -7,16 +7,20 @@ namespace Netgen\Bundle\LayoutsAdminBundle\Tests\Form\App\Extension;
 use Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension\StorageCapabilitiesExtension;
 use Netgen\Layouts\API\Values\Collection\Query;
 use Netgen\Layouts\Collection\QueryType\QueryType;
+use Netgen\Layouts\Layout\Form\CreateType as LayoutCreateType;
 use Netgen\Layouts\Layout\Form\EditType as LayoutEditType;
 use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
 use Netgen\Layouts\Persistence\Storage\StorageSelector;
 use Netgen\Layouts\Tests\Persistence\Exponential\TestCaseTrait;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\Forms;
 use Symfony\Component\Yaml\Yaml;
+
+use function array_keys;
 
 /**
  * @covers \Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension\StorageCapabilitiesExtension
@@ -87,6 +91,12 @@ final class StorageCapabilitiesExtensionTest extends TestCase
         self::assertFalse($parameters->get('title')->getDisabled());
     }
 
+    public function testOnlyLayoutTypesOfExponentialAreOffered(): void
+    {
+        self::assertSame(['layout_1', 'hero'], $this->getOfferedLayoutTypes(StorageSelector::STORAGE_EXPONENTIAL));
+        self::assertSame(['layout_1', 'hero', 'project_type'], $this->getOfferedLayoutTypes(StorageSelector::STORAGE_PLATFORM));
+    }
+
     /**
      * Symfony 3.4 supports a single form type for each extension.
      */
@@ -110,6 +120,26 @@ final class StorageCapabilitiesExtensionTest extends TestCase
         }
 
         self::assertSame(StorageCapabilitiesExtension::getExtendedTypes(), $extendedTypes);
+    }
+
+    /**
+     * @return array<int, int|string>
+     */
+    private function getOfferedLayoutTypes(string $storage): array
+    {
+        $form = Forms::createFormFactory()->createBuilder()
+            ->add('layoutType', ChoiceType::class, ['expanded' => true, 'choices' => ['layout_1', 'hero', 'project_type'], 'choice_name' => static fn (string $type): string => $type])
+            ->getForm();
+
+        $extension = new StorageCapabilitiesExtension(
+            new StorageCapabilities(new StorageSelector($this->gateway, $storage), $this->gateway),
+            LayoutCreateType::class,
+        );
+
+        $view = $form->createView();
+        $extension->finishView($view, $form, []);
+
+        return array_keys($view['layoutType']->children);
     }
 
     private function createQuery(string $type): Query

@@ -39,17 +39,24 @@ layout is selected with the mappings made in Exponential has this tag, also if n
 
 These layouts can be edited here in part. What works on `explayouts_*` tables:
 
+* creating and copying layouts, and deleting layouts which were never published,
 * creating a draft of a published layout, publishing it, and discarding it,
 * changing the name of the draft,
+* linking its zones to zones of shared layouts, and removing the link,
 * adding, copying, moving, reverting and deleting blocks, also in containers,
 * changing the name, the view types and the parameters of blocks,
 * translating texts of blocks to any language of the site,
 * filling lists: picking, moving and removing items, queries with their parameters, offset and limit.
 
 Each change is one database transaction, and the result is what Exponential stores for the same change. Everything
-else (linked zones, new layouts, mappings) has to be done in Exponential. Such a change is refused with
+else (mappings, deleting published layouts) has to be done in Exponential. Such a change is refused with
 `Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException` before anything is saved, and the administration
 interface shows the reason.
+
+New layouts can have the layout types `layout_1` to `layout_6`, and a layout type of the project if one of the layouts
+made in Exponential has it. Their main language has to be a language of the site. The copy of a layout is a draft, as in
+Exponential. Discarding the draft of a layout which was never published deletes the layout. The zones of layouts which
+are shown here with another layout type can be linked if they are not shown together with other zones.
 
 New blocks are stored under the name which Exponential uses, e.g. `html_snippet` as `html`. A block definition of the
 project can be added when Exponential has it too, which is known as soon as one of its layouts uses it. Exponential
@@ -58,8 +65,8 @@ translated.
 
 Items of lists are locations. Of the queries, Exponential runs the content search and the content by topic for lists,
 so other ones cannot be chosen. The content by topic always searches for main locations in the whole tree below the
-selected location, and does not know sections and states. Without a selected topic it uses the one of the page. As
-long as no location is selected, it searches everywhere in Exponential and finds nothing here. Picked items are put
+selected location, and does not know sections and states. Without a selected topic it uses the one of the page, and
+without a selected location it searches everywhere, as in Exponential. Picked items are put
 between the results of a query only if the list starts with the first result. Lists whose content is set in the
 parameters of the block cannot be changed here until another type of list is chosen for them.
 

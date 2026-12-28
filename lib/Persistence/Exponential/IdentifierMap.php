@@ -181,6 +181,18 @@ final class IdentifierMap
     ];
 
     /**
+     * Zones of the layout types which Exponential and the platform have in common.
+     */
+    private const LAYOUT_TYPES = [
+        'layout_1' => ['main'],
+        'layout_2' => ['header', 'post_header', 'main', 'pre_footer', 'footer'],
+        'layout_3' => ['header', 'post_header', 'left', 'right', 'pre_footer', 'footer'],
+        'layout_4' => ['header', 'post_header', 'left', 'right', 'pre_footer', 'footer'],
+        'layout_5' => ['header', 'post_header', 'left', 'right', 'pre_footer', 'footer'],
+        'layout_6' => ['header', 'post_header', 'top', 'left', 'center', 'right', 'pre_footer', 'footer'],
+    ];
+
+    /**
      * The layout type which shows the layouts whose type is not registered, and its zones for the zones which do
      * not go to the default one.
      */
@@ -203,6 +215,32 @@ final class IdentifierMap
     public function __construct(Definitions $definitions)
     {
         $this->definitions = $definitions;
+    }
+
+    /**
+     * Returns if the layout type comes with Exponential. Other ones can come from the project.
+     */
+    public static function isExponentialLayoutType(string $layoutType): bool
+    {
+        return isset(self::LAYOUT_TYPES[$layoutType]);
+    }
+
+    /**
+     * Returns the zones which the layout type has in Exponential. They are not known for types of the project.
+     *
+     * @return string[]
+     */
+    public static function getExponentialZones(string $layoutType): array
+    {
+        return self::LAYOUT_TYPES[$layoutType] ?? [];
+    }
+
+    /**
+     * Returns if the layout type has the zone in Exponential. It is not known for types of the project.
+     */
+    public static function isExponentialZone(string $layoutType, string $zoneIdentifier): bool
+    {
+        return in_array($zoneIdentifier, self::LAYOUT_TYPES[$layoutType] ?? [$zoneIdentifier], true);
     }
 
     public function getLayoutType(string $layoutType): string

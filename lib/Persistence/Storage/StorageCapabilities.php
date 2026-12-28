@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Persistence\Storage;
 
+use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\Handler\CollectionHandler;
 use Netgen\Layouts\Persistence\Exponential\IdentifierMap;
 
@@ -21,10 +22,8 @@ final class StorageCapabilities
      * Changes which cannot be made (yet) to layouts stored by Exponential.
      */
     private const NOT_SUPPORTED_BY_EXPONENTIAL = [
-        'nglayouts:layout:add',
         'nglayouts:layout:delete',
         'nglayouts:layout:edit_description',
-        'nglayouts:layout:link_zone',
         'nglayouts:mapping:edit',
         'nglayouts:mapping:edit_group',
         'nglayouts:mapping:activate',
@@ -35,9 +34,12 @@ final class StorageCapabilities
 
     private StorageSelector $storageSelector;
 
-    public function __construct(StorageSelector $storageSelector)
+    private ?Gateway $gateway;
+
+    public function __construct(StorageSelector $storageSelector, ?Gateway $gateway = null)
     {
         $this->storageSelector = $storageSelector;
+        $this->gateway = $gateway;
     }
 
     /**
@@ -46,6 +48,16 @@ final class StorageCapabilities
     public function isLimited(): bool
     {
         return $this->storageSelector->useExponential();
+    }
+
+    /**
+     * Returns if new layouts can have the layout type.
+     */
+    public function supportsLayoutType(string $layoutType): bool
+    {
+        return !$this->isLimited()
+            || IdentifierMap::isExponentialLayoutType($layoutType)
+            || ($this->gateway !== null && $this->gateway->usesLayoutType($layoutType));
     }
 
     /**

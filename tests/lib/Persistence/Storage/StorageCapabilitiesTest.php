@@ -54,17 +54,28 @@ final class StorageCapabilitiesTest extends TestCase
             ['nglayouts:layout:edit', true],
             ['nglayouts:layout:clear_cache', true],
             ['nglayouts:block:edit', true],
-            ['nglayouts:layout:add', false],
+            ['nglayouts:layout:add', true],
             ['nglayouts:layout:delete', false],
             ['nglayouts:block:add', true],
             ['nglayouts:block:delete', true],
             ['nglayouts:block:restore', true],
             ['nglayouts:collection:edit', true],
             ['nglayouts:collection:items', true],
-            ['nglayouts:layout:link_zone', false],
+            ['nglayouts:layout:link_zone', true],
             ['nglayouts:mapping:edit', false],
             ['nglayouts:mapping:activate', false],
         ];
+    }
+
+    public function testLayoutTypesOfExponential(): void
+    {
+        $capabilities = $this->createCapabilities(StorageSelector::STORAGE_EXPONENTIAL);
+
+        self::assertTrue($capabilities->supportsLayoutType('layout_6'));
+        self::assertTrue($capabilities->supportsLayoutType('hero'));
+        self::assertFalse($capabilities->supportsLayoutType('admin_3col'));
+        self::assertFalse($capabilities->supportsLayoutType('project_type'));
+        self::assertTrue($this->createCapabilities(StorageSelector::STORAGE_PLATFORM)->supportsLayoutType('project_type'));
     }
 
     public function testListsOfExponential(): void
@@ -83,6 +94,6 @@ final class StorageCapabilitiesTest extends TestCase
 
     private function createCapabilities(string $storage): StorageCapabilities
     {
-        return new StorageCapabilities(new StorageSelector($this->gateway, $storage));
+        return new StorageCapabilities(new StorageSelector($this->gateway, $storage), $this->gateway);
     }
 }

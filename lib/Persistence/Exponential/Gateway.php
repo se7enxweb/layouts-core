@@ -513,6 +513,16 @@ final class Gateway
     }
 
     /**
+     * Returns if any of the layouts has the layout type, which means that Exponential knows it.
+     */
+    public function usesLayoutType(string $layoutType): bool
+    {
+        return count(
+            $this->filterLayouts($this->fetch('SELECT * FROM explayouts_layout WHERE layout_type = ? ORDER BY id ASC LIMIT 1', [$layoutType])),
+        ) > 0;
+    }
+
+    /**
      * Returns if the version of the extension can translate blocks.
      */
     public function hasBlockTranslations(): bool

@@ -25,6 +25,7 @@ use Netgen\Layouts\Tests\Persistence\Exponential\TestCaseTrait;
 use Ramsey\Uuid\Uuid;
 
 use function array_filter;
+use function array_keys;
 use function array_map;
 use function array_replace;
 use function array_values;
@@ -263,6 +264,32 @@ final class ListEditingTest extends CoreTestCase
         $this->assertRefused(fn () => $this->updateQuery('Block 206', ['query_type' => 'list']), 'when "query_type" is "tree"');
         $this->assertRefused(fn () => $this->updateQuery('Block 206', ['use_current_location' => true]), 'when "use_current_location" is false');
         $this->assertRefused(fn () => $this->updateQuery('Block 206', ['sort_type' => 'location_priority']), 'or "content_name"');
+    }
+
+    public function testListByTopicSearchesEverywhereWithoutLocation(): void
+    {
+        $this->changeType('Block 206', 'content_by_topic');
+        self::assertSame(2, $this->getQueryRow('Block 206')['parameters']['parent_location_id']);
+
+        $this->updateQuery('Block 206', ['parent_location_id' => 152]);
+        $this->updateQuery('Block 206', ['parent_location_id' => null]);
+        self::assertSame(2, $this->getQueryRow('Block 206')['parameters']['parent_location_id']);
+    }
+
+    public function testListByTopicIsReadAsInExponential(): void
+    {
+        $this->changeType('Block 206', 'content_by_topic');
+
+        $stored = ['use_topic_from_current_content' => true, 'topic_content_id' => 300, 'use_current_location' => true, 'parent_location_id' => 0, 'sort_type' => 'location_priority', 'query_type' => 'list'];
+        $this->databaseConnection->update('explayouts_collection_query', ['parameters' => json_encode($stored)], ['collection_id' => (int) $this->getCollectionRow('Block 206')['id']]);
+        $this->gateway->reset();
+
+        $query = $this->getCollection('Block 206')->getQuery();
+        self::assertNotNull($query);
+        self::assertSame(
+            [false, 300, false, 2, 'date_published', 'tree'],
+            array_map(static fn (string $name) => $query->getParameter($name)->getValue(), array_keys($stored)),
+        );
     }
 
     public function testFillListByHand(): void

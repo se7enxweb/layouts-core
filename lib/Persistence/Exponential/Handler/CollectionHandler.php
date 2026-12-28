@@ -101,6 +101,13 @@ final class CollectionHandler implements CollectionHandlerInterface
 
     private const BLOCK_QUERY_LIMIT = 10;
 
+    private const TOPIC_QUERY_TYPE = 'content_by_topic';
+
+    /**
+     * The location below which Exponential searches by topic if none is selected.
+     */
+    private const CONTENT_ROOT_LOCATION_ID = 2;
+
     private Gateway $gateway;
 
     private BlockHandlerInterface $blockHandler;
@@ -568,7 +575,11 @@ final class CollectionHandler implements CollectionHandlerInterface
 
     public function updateQueryTranslation(Query $query, string $locale, QueryTranslationUpdateStruct $translationUpdateStruct): Query
     {
-        $newValues = $this->withoutUnusedTopic($translationUpdateStruct->parameters ?? []);
+        $newValues = $translationUpdateStruct->parameters ?? [];
+        if ($query->type === self::TOPIC_QUERY_TYPE) {
+            $newValues = $this->withoutEmptyLocation($this->withoutUnusedTopic($newValues));
+        }
+
         if ($locale !== $query->mainLocale) {
             throw ReadOnlyStorageException::cannotStore('the items of a block are the same in all languages there');
         }
@@ -843,12 +854,51 @@ final class CollectionHandler implements CollectionHandlerInterface
             }
         }
 
+        if ($type !== self::TOPIC_QUERY_TYPE) {
+            return $values;
+        }
+
         // Without a selected topic Exponential uses the one of the page
-        if (array_key_exists('use_topic_from_current_content', $defaultValues) && ($values['topic_content_id'] ?? null) === null) {
+        if (($values['topic_content_id'] ?? null) === null) {
             $values['use_topic_from_current_content'] = true;
         }
 
-        return $this->withoutUnusedTopic($values);
+        return $this->withoutEmptyLocation($this->withoutUnusedTopic($values + ['parent_location_id' => null]));
+    }
+
+    /**
+     * Returns the parameters with which Exponential runs a stored query by topic. It does not look at some of them,
+     * and searches everywhere if no location is selected.
+     *
+     * @param array<string, mixed> $parameters
+     *
+     * @return array<string, mixed>
+     */
+    private function getUsedTopicValues(array $parameters): array
+    {
+        foreach (IdentifierMap::getCollectionQueryValues(self::TOPIC_QUERY_TYPE) as $name => $knownValues) {
+            if (!in_array($parameters[$name] ?? null, $knownValues, true)) {
+                $parameters[$name] = $knownValues[0];
+            }
+        }
+
+        $parameters['use_topic_from_current_content'] = (int) ($parameters['topic_content_id'] ?? 0) <= 0;
+
+        return $this->withoutEmptyLocation($parameters + ['parent_location_id' => null]);
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     *
+     * @return array<string, mixed>
+     */
+    private function withoutEmptyLocation(array $values): array
+    {
+        if (array_key_exists('parent_location_id', $values) && (int) $values['parent_location_id'] <= 0) {
+            $values['parent_location_id'] = self::CONTENT_ROOT_LOCATION_ID;
+        }
+
+        return $values;
     }
 
     /**
@@ -1073,6 +1123,10 @@ final class CollectionHandler implements CollectionHandlerInterface
 
             if (is_numeric($parameters['parent_location_id'] ?? null)) {
                 $parameters['parent_location_id'] = $this->referenceResolver->resolveLocationId((int) $parameters['parent_location_id']);
+            }
+
+            if ($queryRow['query_type'] === self::TOPIC_QUERY_TYPE) {
+                $parameters = $this->getUsedTopicValues($parameters);
             }
 
             return [

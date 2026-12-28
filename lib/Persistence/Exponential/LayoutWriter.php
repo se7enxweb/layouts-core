@@ -12,6 +12,7 @@ use Ramsey\Uuid\Uuid;
 
 use function array_chunk;
 use function array_column;
+use function array_diff_key;
 use function array_fill;
 use function array_filter;
 use function array_key_exists;
@@ -21,6 +22,7 @@ use function array_values;
 use function count;
 use function implode;
 use function json_encode;
+use function max;
 use function sha1;
 use function sprintf;
 use function time;
@@ -112,13 +114,100 @@ final class LayoutWriter
     }
 
     /**
-     * @param array<string, mixed> $draftRow
+     * Creates the draft of a new layout, without zones, and returns its ID.
+     *
+     * @param array<string, mixed> $values
      */
-    public function deleteDraft(array $draftRow): void
+    public function createLayout(array $values): int
+    {
+        $layoutId = 0;
+        $this->write(
+            function () use ($values, &$layoutId): void {
+                $layoutId = $this->insertCopy(
+                    'explayouts_layout',
+                    $values,
+                    ['status' => Gateway::STATUS_DRAFT, 'created' => time(), 'modified' => time()],
+                );
+                $this->checkRow('explayouts_layout', $layoutId, $values);
+            },
+        );
+
+        return $layoutId;
+    }
+
+    /**
+     * Adds a zone after the other zones of the draft.
+     *
+     * @param array<string, mixed> $values
+     */
+    public function createZone(int $layoutId, string $identifier, array $values = []): void
     {
         $this->write(
-            function () use ($draftRow): void {
+            function () use ($layoutId, $identifier, $values): void {
+                $this->lockLayout($layoutId);
+
+                $position = 0;
+                foreach ($this->fetchRows('explayouts_zone', 'layout_id', [$layoutId]) as $zoneRow) {
+                    $position = max($position, (int) $zoneRow['position'] + 1);
+                }
+
+                $this->insertCopy(
+                    'explayouts_zone',
+                    ['layout_id' => $layoutId, 'identifier' => $identifier, 'position' => $position, 'status' => Gateway::STATUS_DRAFT],
+                    $values,
+                );
+            },
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     */
+    public function updateZone(int $zoneId, array $values): void
+    {
+        $this->updateRow('explayouts_zone', $zoneId, $values);
+    }
+
+    /**
+     * Makes a draft of a new layout with the content of the provided one, and returns its ID. The blocks are new ones.
+     *
+     * @param array<string, mixed> $layoutRow
+     * @param array<string, mixed> $values
+     * @param string[] $missingZones Identifiers of zones which the layout does not have yet
+     */
+    public function copyLayout(array $layoutRow, array $values, array $missingZones): int
+    {
+        $layoutId = 0;
+        $this->write(
+            function () use ($layoutRow, $values, $missingZones, &$layoutId): void {
+                $this->lockLayout((int) $layoutRow['id']);
+                [$zoneRows, $blockRows] = $this->loadContent($layoutRow);
+
+                $layoutId = $this->createLayout($values + array_diff_key($layoutRow, ['id' => 0, 'status' => 0, 'created' => 0, 'modified' => 0]));
+                $this->copyContent($zoneRows, $blockRows, $layoutId, Gateway::STATUS_DRAFT, true);
+
+                foreach ($missingZones as $identifier) {
+                    $this->createZone($layoutId, $identifier);
+                }
+            },
+        );
+
+        return $layoutId;
+    }
+
+    /**
+     * @param array<string, mixed> $draftRow
+     * @param bool $isLayoutDeleted If the layout does not exist any more without the draft
+     */
+    public function deleteDraft(array $draftRow, bool $isLayoutDeleted = false): void
+    {
+        $this->write(
+            function () use ($draftRow, $isLayoutDeleted): void {
                 $draftId = (int) $draftRow['id'];
+
+                if ($isLayoutDeleted) {
+                    $this->stopWaitingRules((string) $draftRow['identifier']);
+                }
 
                 // Nothing should refer to the draft, but Exponential makes sure of it too
                 $this->connection->executeStatement('UPDATE explayouts_rule SET enabled = 0 WHERE layout_id = ?', [$draftId]);
@@ -500,6 +589,18 @@ final class LayoutWriter
     }
 
     /**
+     * Mappings do not wait for a layout which was deleted, as another one can get its identifier.
+     */
+    private function stopWaitingRules(string $identifier): void
+    {
+        foreach ($this->gateway->loadRules() as $ruleRow) {
+            if ($identifier !== '' && (string) ($ruleRow['activate_with_layout'] ?? '') === $identifier) {
+                $this->connection->update('explayouts_rule', ['activate_with_layout' => ''], ['id' => (int) $ruleRow['id']]);
+            }
+        }
+    }
+
+    /**
      * The draft of a layout which was never published becomes the published layout, with the same IDs.
      */
     private function publishFirstDraft(int $layoutId): void
@@ -540,10 +641,13 @@ final class LayoutWriter
      *
      * @param array<int, array<string, mixed>> $zoneRows
      * @param array<int, array<string, mixed>> $blockRows Containers are before the blocks which are in them
+     * @param bool $isNewLayout If the copies are blocks of their own
      */
-    private function copyContent(array $zoneRows, array $blockRows, int $targetLayoutId, int $targetStatus): void
+    private function copyContent(array $zoneRows, array $blockRows, int $targetLayoutId, int $targetStatus, bool $isNewLayout = false): void
     {
-        $this->addMissingUuids($blockRows);
+        if (!$isNewLayout) {
+            $this->addMissingUuids($blockRows);
+        }
 
         $zoneIds = [];
         foreach ($zoneRows as $zoneRow) {
@@ -565,6 +669,10 @@ final class LayoutWriter
 
             // Nested blocks belong to the zone of their container
             $blockZoneIds[$blockId] = $parentId > 0 ? $blockZoneIds[$parentId] : $zoneIds[(int) $blockRow['zone_id']];
+
+            if ($isNewLayout && isset($blockRow['uuid'])) {
+                $blockRow['uuid'] = Uuid::uuid4()->toString();
+            }
 
             $blockIds[$blockId] = $this->insertCopy(
                 'explayouts_block',

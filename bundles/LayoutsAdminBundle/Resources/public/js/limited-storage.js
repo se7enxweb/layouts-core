@@ -1,8 +1,7 @@
 /*
  * The layout editor when the layouts are stored by Exponential, which cannot take all changes from here yet.
  *
- * Loaded after the editor. Actions which are not available explain why, and a change which the server refuses shows
- * the reason instead of an error.
+ * Loaded after the editor. A change which the server refuses shows the reason instead of an error.
  */
 (function () {
   'use strict';
@@ -12,8 +11,6 @@
 
   var $ = Core.$;
   var refusals = [];
-
-  var unavailable = '.left-toolbar .js-layout-mapper';
 
   function meta(name) {
     var element = document.querySelector('meta[name="nglayouts-storage-' + name + '"]');
@@ -30,14 +27,6 @@
       modal_options: { keyboard: false, backdrop: 'static' },
     }).on('apply', onClose || function () {}).open();
   }
-
-  document.addEventListener('click', function (event) {
-    if (!event.target.closest || !event.target.closest(unavailable)) { return; }
-
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    show(meta('notice'));
-  }, true);
 
   // The server answers with 422 and the reason when a change cannot be stored
   $(document).ajaxError(function (event, xhr) {

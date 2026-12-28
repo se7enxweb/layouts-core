@@ -185,7 +185,7 @@ final class LayoutWriterTest extends TestCase
             'only a draft of a published' => static fn () => $layoutHandler->createLayoutStatus($published, Value::STATUS_ARCHIVED),
             'only a draft of a published layout' => static fn () => $layoutHandler->createLayoutStatus($draft, Value::STATUS_PUBLISHED),
             'only drafts can be published' => static fn () => $layoutHandler->publishLayout($published),
-            '"deleteLayout"' => static fn () => $layoutHandler->deleteLayout(2),
+            'used by mappings' => static fn () => $layoutHandler->deleteLayout(2),
         ];
 
         foreach ($changes as $message => $change) {

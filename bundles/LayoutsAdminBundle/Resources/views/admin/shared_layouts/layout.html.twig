@@ -73,7 +73,7 @@
                     <li><button class="js-layout-copy">{{ 'layouts.layout.copy_layout'|trans }}</button></li>
                 {% endif %}
 
-                {% if is_granted('nglayouts:layout:delete') and nglayouts_admin.supports('nglayouts:layout:delete') %}
+                {% if is_granted('nglayouts:layout:delete') and (nglayouts_admin.supports('nglayouts:layout:delete') or not layout.published) %}
                     <li><button class="js-layout-delete">{{ 'layouts.layout.delete_layout'|trans }}</button></li>
                 {% endif %}
 

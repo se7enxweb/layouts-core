@@ -1,8 +1,4 @@
-/* The layout editor when the layouts are stored by Exponential: actions which are not available look like it */
-.ngc .left-toolbar .js-layout-mapper {
-  opacity: .4;
-  cursor: default;
-}
+/* The layout editor when the layouts are stored by Exponential: what is not available looks like it */
 
 /* Items and slots of lists do not have a view type of their own there */
 .ngc .collection-item .override-item-view-type,

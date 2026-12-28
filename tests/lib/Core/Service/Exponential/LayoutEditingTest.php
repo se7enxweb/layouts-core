@@ -6,8 +6,11 @@ namespace Netgen\Layouts\Tests\Core\Service\Exponential;
 
 use Netgen\Layouts\API\Values\Block\BlockUpdateStruct;
 use Netgen\Layouts\API\Values\Layout\Layout;
+use Netgen\Layouts\Exception\BadStateException;
 use Netgen\Layouts\Exception\NotFoundException;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
+use Netgen\Layouts\Layout\Type\LayoutType;
+use Netgen\Layouts\Layout\Type\Zone;
 use Netgen\Layouts\Parameters\Value\LinkValue;
 use Netgen\Layouts\Persistence\Doctrine\TransactionHandler;
 use Netgen\Layouts\Persistence\Exponential\UuidFactory;
@@ -18,13 +21,19 @@ use Ramsey\Uuid\Uuid;
 use Throwable;
 
 use function array_column;
+use function array_combine;
 use function array_diff_key;
 use function array_filter;
 use function array_flip;
+use function array_intersect;
 use function array_intersect_key;
 use function array_keys;
+use function array_map;
+use function array_unique;
 use function in_array;
 use function ksort;
+use function str_replace;
+use function time;
 
 /**
  * Edits the layouts stored by Exponential through the services of the platform and checks the rows.
@@ -352,11 +361,191 @@ final class LayoutEditingTest extends CoreTestCase
         $this->assertRefused(fn () => $this->layoutService->publishLayout($draft), 'did not react', $this->loadAllRows());
     }
 
-    public function testDiscardIsRefusedWhenLayoutWasNeverPublished(): void
+    public function testDiscardDeletesLayoutWhichWasNeverPublished(): void
     {
-        $draft = $this->layoutService->loadLayoutDraft(Uuid::fromString(self::UNFINISHED_UUID));
+        $this->databaseConnection->update('explayouts_rule', ['activate_with_layout' => 'cccccccc3333533380003333333333cc'], ['id' => 8]);
+        $before = $this->loadAllRows();
 
-        $this->assertRefused(fn () => $this->layoutService->discardDraft($draft), 'never published', $this->loadAllRows());
+        $this->layoutService->discardDraft($this->layoutService->loadLayoutDraft(Uuid::fromString(self::UNFINISHED_UUID)));
+
+        $after = $this->loadAllRows();
+        $expected = $this->getOtherRows($before, [6]);
+        $expected['explayouts_rule'][8]['activate_with_layout'] = '';
+        self::assertSame($expected, $after);
+        self::assertArrayNotHasKey(6, $after['explayouts_layout']);
+
+        // Mappings which wait for other layouts still do
+        self::assertSame('home', $after['explayouts_rule'][3]['activate_with_layout']);
+    }
+
+    public function testPublishedLayoutIsNotDeleted(): void
+    {
+        $layout = $this->layoutService->loadLayout(Uuid::fromString(self::LANDING_PAGE_UUID));
+
+        $this->assertRefused(fn () => $this->layoutService->deleteLayout($layout), 'used by mappings', $this->loadAllRows());
+    }
+
+    public function testLinkZone(): void
+    {
+        $draft = $this->createDraft();
+        $before = $this->loadAllRows();
+        $shared = $this->layoutService->loadLayout(Uuid::fromString(self::SHARED_UUID));
+
+        $this->layoutService->linkZone($draft->getZone('main'), $shared->getZone('header'));
+
+        $draftId = $this->getRowId($before, 'bbbbbbbb2222522280002222222222bb', '1');
+        $after = $this->loadAllRows();
+        self::assertSame(['1', 'header'], $this->getLink($after, $draftId, 'main'));
+
+        // The blocks of the zone stay and are shown again without the link
+        self::assertSame($before['explayouts_block'], $after['explayouts_block']);
+
+        $zone = $this->layoutService->loadLayoutDraft($draft->getId())->getZone('main');
+        self::assertTrue($zone->hasLinkedZone());
+        self::assertSame('header', $zone->getLinkedZone() !== null ? $zone->getLinkedZone()->getIdentifier() : null);
+
+        $this->layoutService->unlinkZone($zone);
+        self::assertSame($before, $this->loadAllRows());
+        self::assertSame([null, null], $this->getLink($this->loadAllRows(), $draftId, 'main'));
+
+        // What is linked in the draft is linked in the published layout
+        $this->layoutService->linkZone($this->layoutService->loadLayoutDraft($draft->getId())->getZone('main'), $shared->getZone('main'));
+        $this->layoutService->publishLayout($this->layoutService->loadLayoutDraft($draft->getId()));
+        self::assertSame(['1', 'main'], $this->getLink($this->loadAllRows(), 2, 'main'));
+    }
+
+    public function testLinkOfZonesShownTogetherIsRefused(): void
+    {
+        // The zones "left", "main" and "right" of this layout are all shown in the main zone
+        $draft = $this->layoutService->createDraft($this->layoutService->loadLayout(Uuid::fromString(UuidFactory::createForLayout('home'))));
+        $shared = $this->layoutService->loadLayout(Uuid::fromString(self::SHARED_UUID));
+
+        $this->assertRefused(
+            fn () => $this->layoutService->linkZone($draft->getZone('main'), $shared->getZone('header')),
+            '(left, main, right)',
+            $this->loadAllRows(),
+        );
+
+        // Zones have the identifier of Exponential in the row
+        $this->layoutService->linkZone($draft->getZone('post_header'), $shared->getZone('header'));
+        self::assertSame(['1', 'header'], $this->getLink($this->loadAllRows(), $this->getRowId($this->loadAllRows(), 'home', '1'), 'top'));
+    }
+
+    public function testCreateLayout(): void
+    {
+        $before = $this->loadAllRows();
+
+        $struct = $this->layoutService->newLayoutCreateStruct($this->createLayoutType('layout_2', ['header', 'main', 'footer']), ' My layout ', 'de_DE');
+        $struct->shared = true;
+        $layout = $this->layoutService->createLayout($struct);
+
+        self::assertTrue($layout->isDraft());
+        self::assertTrue($layout->isShared());
+        self::assertSame('My layout', $layout->getName());
+        self::assertSame('de_DE', $layout->getMainLocale());
+
+        $after = $this->loadAllRows();
+        $identifier = str_replace('-', '', $layout->getId()->toString());
+        $layoutId = $this->getRowId($after, $identifier, '1');
+        $row = $after['explayouts_layout'][$layoutId];
+        self::assertSame(
+            ['My layout', 'layout_2', '1', '1', 'ger-DE'],
+            [$row['name'], $row['layout_type'], $row['status'], $row['shared'], $row['main_language_code']],
+        );
+        self::assertGreaterThan(time() - 60, (int) $row['created']);
+        self::assertSame($before, $this->getOtherRows($after, [$layoutId]));
+
+        $zones = [];
+        foreach ($this->getLayoutRows($after, $layoutId)['explayouts_zone'] as $zoneRow) {
+            $zones[] = [$zoneRow['identifier'], $zoneRow['position'], $zoneRow['status'], $zoneRow['linked_layout_id'], $zoneRow['linked_zone_identifier']];
+        }
+
+        self::assertSame([['header', '0', '1', null, null], ['main', '1', '1', null, null], ['footer', '2', '1', null, null]], $zones);
+
+        // It can be published like the ones made in Exponential
+        self::assertTrue($this->layoutService->publishLayout($layout)->isPublished());
+        self::assertSame('2', $this->loadAllRows()['explayouts_layout'][$layoutId]['status']);
+    }
+
+    public function testCreateLayoutWithGivenUuid(): void
+    {
+        $struct = $this->layoutService->newLayoutCreateStruct($this->layoutTypeRegistry->getLayoutType('layout_2'), 'My layout', 'en_GB');
+        $struct->uuid = Uuid::fromString('eeeeeeee-1111-4111-8111-eeeeeeeeeeee');
+
+        self::assertSame('eeeeeeee-1111-4111-8111-eeeeeeeeeeee', $this->layoutService->createLayout($struct)->getId()->toString());
+
+        $struct->name = 'Another one';
+        $this->expectException(BadStateException::class);
+        $this->layoutService->createLayout($struct);
+    }
+
+    public function testLayoutsWhichExponentialCannotHoldAreNotCreated(): void
+    {
+        $before = $this->loadAllRows();
+        $type = $this->createLayoutType('layout_2', ['main']);
+
+        $struct = $this->layoutService->newLayoutCreateStruct($type, 'My layout', 'fr_FR');
+        $this->assertRefused(fn () => $this->layoutService->createLayout($struct), 'language "fr_FR"', $before);
+
+        $struct = $this->layoutService->newLayoutCreateStruct($type, 'My layout', 'en_GB');
+        $struct->description = 'Some description';
+        $this->assertRefused(fn () => $this->layoutService->createLayout($struct), 'description', $before);
+
+        $struct = $this->layoutService->newLayoutCreateStruct($this->createLayoutType('project_type', ['main']), 'My layout', 'en_GB');
+        $this->assertRefused(fn () => $this->layoutService->createLayout($struct), 'layout type "project_type"', $before);
+
+        $struct = $this->layoutService->newLayoutCreateStruct($this->createLayoutType('layout_2', ['main', 'aside']), 'My layout', 'en_GB');
+        $this->assertRefused(fn () => $this->layoutService->createLayout($struct), 'zone "aside"', $before);
+    }
+
+    public function testCopyLayout(): void
+    {
+        $before = $this->loadAllRows();
+        $layout = $this->layoutService->loadLayout(Uuid::fromString(self::LANDING_PAGE_UUID));
+
+        $struct = $this->layoutService->newLayoutCopyStruct($layout);
+        $struct->name = 'Second landing page';
+        $copy = $this->layoutService->copyLayout($layout, $struct);
+
+        self::assertTrue($copy->isDraft());
+        self::assertSame('Second landing page', $copy->getName());
+
+        $after = $this->loadAllRows();
+        $copyId = $this->getRowId($after, str_replace('-', '', $copy->getId()->toString()), '1');
+        self::assertSame($before, $this->getOtherRows($after, [$copyId]));
+
+        // Everything is copied, and the blocks are new ones
+        $copiedUuids = array_column($this->getLayoutRows($after, $copyId)['explayouts_block'], 'uuid');
+        self::assertCount(12, array_unique($copiedUuids));
+        self::assertSame([], array_intersect($copiedUuids, array_column($before['explayouts_block'], 'uuid')));
+
+        $expected = $this->getContent($before, 2);
+        $actual = $this->getContent($after, $copyId);
+        foreach ([&$expected, &$actual] as &$content) {
+            $content['explayouts_block'] = array_map(static fn (array $row): array => array_diff_key($row, ['uuid' => true]), $content['explayouts_block']);
+        }
+
+        unset($content);
+        self::assertSame($expected, $actual);
+
+        // The copy of a draft gets the zones which its type has
+        $draftCopyStruct = $this->layoutService->newLayoutCopyStruct();
+        $draftCopyStruct->name = 'Third landing page';
+        $draftCopy = $this->layoutService->copyLayout($this->layoutService->loadLayoutDraft(Uuid::fromString(self::UNFINISHED_UUID)), $draftCopyStruct);
+        self::assertSame(['main', 'header', 'post_header', 'pre_footer', 'footer'], $draftCopy->getZones()->getKeys());
+    }
+
+    public function testCopyWithDescriptionOrRepeatedZoneIsRefused(): void
+    {
+        $layout = $this->layoutService->loadLayout(Uuid::fromString(self::LANDING_PAGE_UUID));
+        $struct = $this->layoutService->newLayoutCopyStruct($layout);
+        $struct->description = 'Some description';
+        $this->assertRefused(fn () => $this->layoutService->copyLayout($layout, $struct), 'description', $this->loadAllRows());
+
+        $struct->description = '';
+        $this->databaseConnection->update('explayouts_zone', ['identifier' => 'main'], ['id' => 23]);
+        $this->gateway->reset();
+        $this->assertRefused(fn () => $this->layoutService->copyLayout($layout, $struct), 'more than once', $this->loadAllRows());
     }
 
     public function testDescriptionIsRefused(): void
@@ -375,8 +564,8 @@ final class LayoutEditingTest extends CoreTestCase
         $before = $this->loadAllRows();
 
         $this->assertRefused(fn () => $this->blockService->disableTranslations($block), 'availability of translations', $before);
-        $this->assertRefused(fn () => $this->layoutService->deleteLayout($draft), 'deleteLayout', $before);
-        $this->assertRefused(fn () => $this->layoutService->copyLayout($draft, $this->layoutService->newLayoutCopyStruct($draft)), 'copyLayout', $before);
+        $this->assertRefused(fn () => $this->layoutService->deleteLayout($draft), 'used by mappings', $before);
+        $this->assertRefused(fn () => $this->layoutService->setMainTranslation($draft, 'de_DE'), 'setMainTranslation', $before);
     }
 
     public function testFailureInTheMiddleChangesNothing(): void
@@ -403,6 +592,36 @@ final class LayoutEditingTest extends CoreTestCase
     protected function createTransactionHandler(): TransactionHandlerInterface
     {
         return new TransactionHandler($this->databaseConnection);
+    }
+
+    /**
+     * @param string[] $zones
+     */
+    private function createLayoutType(string $identifier, array $zones): LayoutType
+    {
+        return LayoutType::fromArray(
+            [
+                'identifier' => $identifier,
+                'isEnabled' => true,
+                'zones' => array_map(static fn (string $zone): Zone => Zone::fromArray(['identifier' => $zone]), array_combine($zones, $zones)),
+            ],
+        );
+    }
+
+    /**
+     * @param array<string, array<int, array<string, string|null>>> $allRows
+     *
+     * @return array<int, string|null>
+     */
+    private function getLink(array $allRows, int $layoutId, string $zone): array
+    {
+        foreach ($allRows['explayouts_zone'] as $row) {
+            if ((int) $row['layout_id'] === $layoutId && $row['identifier'] === $zone) {
+                return [$row['linked_layout_id'], $row['linked_zone_identifier']];
+            }
+        }
+
+        self::fail('The layout does not have the zone.');
     }
 
     private function createDraft(): Layout

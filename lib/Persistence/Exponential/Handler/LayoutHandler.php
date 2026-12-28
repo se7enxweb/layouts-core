@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Persistence\Exponential\Handler;
 
+use Netgen\Layouts\Exception\BadStateException;
 use Netgen\Layouts\Exception\NotFoundException;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\IdentifierMap;
 use Netgen\Layouts\Persistence\Exponential\LayoutLoader;
 use Netgen\Layouts\Persistence\Exponential\LayoutWriter;
+use Netgen\Layouts\Persistence\Exponential\LocaleMapper;
 use Netgen\Layouts\Persistence\Exponential\UuidFactory;
 use Netgen\Layouts\Persistence\Handler\LayoutHandlerInterface;
 use Netgen\Layouts\Persistence\Handler\LayoutPublishHandlerInterface;
@@ -21,20 +23,27 @@ use Netgen\Layouts\Persistence\Values\Layout\Zone;
 use Netgen\Layouts\Persistence\Values\Layout\ZoneCreateStruct;
 use Netgen\Layouts\Persistence\Values\Layout\ZoneUpdateStruct;
 use Netgen\Layouts\Persistence\Values\Value;
+use Ramsey\Uuid\Uuid;
 use Ramsey\Uuid\UuidInterface;
 
+use function array_column;
+use function array_diff;
 use function array_filter;
 use function array_slice;
+use function array_unique;
 use function array_values;
 use function count;
+use function implode;
 use function in_array;
+use function sprintf;
 use function time;
 use function trim;
 
 /**
  * Reads the layouts made in Exponential Layouts from its own tables.
  *
- * A draft can be made from a published layout, renamed, published and discarded. Other changes are refused.
+ * Layouts can be created and copied. A draft can be made from a published layout, renamed, linked to zones of shared
+ * layouts, published and discarded. Other changes are refused.
  */
 final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandlerInterface
 {
@@ -46,16 +55,20 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
 
     private ?LayoutWriter $layoutWriter;
 
+    private ?LocaleMapper $localeMapper;
+
     public function __construct(
         Gateway $gateway,
         LayoutLoader $layoutLoader,
         IdentifierMap $identifierMap,
-        ?LayoutWriter $layoutWriter = null
+        ?LayoutWriter $layoutWriter = null,
+        ?LocaleMapper $localeMapper = null
     ) {
         $this->gateway = $gateway;
         $this->layoutLoader = $layoutLoader;
         $this->identifierMap = $identifierMap;
         $this->layoutWriter = $layoutWriter;
+        $this->localeMapper = $localeMapper;
     }
 
     public function loadLayout($layoutId, int $status): Layout
@@ -160,7 +173,39 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
 
     public function createLayout(LayoutCreateStruct $layoutCreateStruct): Layout
     {
-        throw ReadOnlyStorageException::cannotWrite('createLayout');
+        $layoutWriter = $this->getLayoutWriter();
+        $uuid = $layoutCreateStruct->uuid ?? Uuid::uuid4()->toString();
+
+        if ($layoutCreateStruct->status !== Value::STATUS_DRAFT) {
+            throw ReadOnlyStorageException::cannotStore('a new layout is a draft first');
+        }
+
+        if ($this->layoutExists($uuid)) {
+            throw new BadStateException('uuid', 'Layout with provided UUID already exists.');
+        }
+
+        $this->refuseDescription($layoutCreateStruct->description);
+
+        if (!IdentifierMap::isExponentialLayoutType($layoutCreateStruct->type) && !$this->gateway->usesLayoutType($layoutCreateStruct->type)) {
+            throw ReadOnlyStorageException::cannotStore(sprintf('the layout type "%s" is not known there', $layoutCreateStruct->type));
+        }
+
+        $languageCode = $this->localeMapper !== null ? $this->localeMapper->getLanguageCode($layoutCreateStruct->mainLocale) : null;
+        if ($languageCode === null) {
+            throw ReadOnlyStorageException::cannotStore(sprintf('the site does not have the language "%s"', $layoutCreateStruct->mainLocale));
+        }
+
+        $layoutId = $layoutWriter->createLayout(
+            [
+                'identifier' => UuidFactory::getLayoutIdentifier($uuid),
+                'name' => trim($layoutCreateStruct->name),
+                'layout_type' => $layoutCreateStruct->type,
+                'shared' => $layoutCreateStruct->shared ? 1 : 0,
+                'main_language_code' => $languageCode,
+            ],
+        );
+
+        return $this->loadLayout($layoutId, Value::STATUS_DRAFT);
     }
 
     public function createLayoutTranslation(Layout $layout, string $locale, string $sourceLocale): Layout
@@ -175,7 +220,24 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
 
     public function createZone(Layout $layout, ZoneCreateStruct $zoneCreateStruct): Zone
     {
-        throw ReadOnlyStorageException::cannotWrite('createZone');
+        if ($layout->status !== Value::STATUS_DRAFT) {
+            throw ReadOnlyStorageException::cannotStore('only drafts can be changed');
+        }
+
+        $layoutRow = $this->loadLayoutRow($layout->id, Value::STATUS_DRAFT);
+        $identifier = $zoneCreateStruct->identifier;
+
+        if (!IdentifierMap::isExponentialZone((string) $layoutRow['layout_type'], $identifier)) {
+            throw ReadOnlyStorageException::cannotStore(sprintf('the layout type "%s" does not have the zone "%s" there', $layoutRow['layout_type'], $identifier));
+        }
+
+        $this->getLayoutWriter()->createZone(
+            (int) $layoutRow['id'],
+            $identifier,
+            $this->getLinkValues($layoutRow, $zoneCreateStruct->linkedZone),
+        );
+
+        return $this->loadZone((int) $layoutRow['id'], Value::STATUS_DRAFT, $identifier);
     }
 
     public function updateLayout(Layout $layout, LayoutUpdateStruct $layoutUpdateStruct): Layout
@@ -184,9 +246,7 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
             throw ReadOnlyStorageException::cannotStore('only drafts can be changed');
         }
 
-        if (trim($layoutUpdateStruct->description ?? '') !== '') {
-            throw ReadOnlyStorageException::cannotStore('layouts do not have a description there');
-        }
+        $this->refuseDescription($layoutUpdateStruct->description);
 
         $draftRow = $this->loadLayoutRow($layout->id, Value::STATUS_DRAFT);
 
@@ -203,12 +263,51 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
 
     public function updateZone(Zone $zone, ZoneUpdateStruct $zoneUpdateStruct): Zone
     {
-        throw ReadOnlyStorageException::cannotWrite('updateZone');
+        if ($zoneUpdateStruct->linkedZone === null) {
+            return $zone;
+        }
+
+        if ($zone->status !== Value::STATUS_DRAFT) {
+            throw ReadOnlyStorageException::cannotStore('only drafts can be changed');
+        }
+
+        $layoutId = (int) $this->loadLayoutRow($zone->layoutId, Value::STATUS_DRAFT)['id'];
+
+        $this->getLayoutWriter()->changeBlocks(
+            $layoutId,
+            function () use ($layoutId, $zone, $zoneUpdateStruct): void {
+                $layoutRow = $this->loadLayoutRow($layoutId, Value::STATUS_DRAFT);
+
+                $this->getLayoutWriter()->updateZone(
+                    (int) $this->loadZoneRow($layoutRow, $zone->identifier)['id'],
+                    $this->getLinkValues($layoutRow, $zoneUpdateStruct->linkedZone instanceof Zone ? $zoneUpdateStruct->linkedZone : null),
+                );
+            },
+        );
+
+        return $this->loadZone($layoutId, Value::STATUS_DRAFT, $zone->identifier);
     }
 
     public function copyLayout(Layout $layout, LayoutCopyStruct $layoutCopyStruct): Layout
     {
-        throw ReadOnlyStorageException::cannotWrite('copyLayout');
+        $this->refuseDescription($layoutCopyStruct->description);
+
+        $layoutRow = $this->loadLayoutRow($layout->id, $layout->status);
+        $zoneIdentifiers = array_column($this->gateway->loadZones((int) $layoutRow['id'], (int) $layoutRow['status']), 'identifier');
+        if (count($zoneIdentifiers) !== count(array_unique($zoneIdentifiers))) {
+            throw ReadOnlyStorageException::cannotStore('the layout has a zone more than once, and a copy made there puts them together');
+        }
+
+        $layoutId = $this->getLayoutWriter()->copyLayout(
+            $layoutRow,
+            [
+                'identifier' => UuidFactory::getLayoutIdentifier(Uuid::uuid4()->toString()),
+                'name' => trim($layoutCopyStruct->name),
+            ],
+            array_values(array_diff(IdentifierMap::getExponentialZones((string) $layoutRow['layout_type']), $zoneIdentifiers)),
+        );
+
+        return $this->loadLayout($layoutId, Value::STATUS_DRAFT);
     }
 
     public function changeLayoutType(Layout $layout, string $targetLayoutType, array $zoneMappings): Layout
@@ -247,20 +346,19 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
 
     public function deleteLayout(int $layoutId, ?int $status = null): void
     {
-        if ($status !== Value::STATUS_DRAFT) {
-            throw ReadOnlyStorageException::cannotWrite('deleteLayout');
-        }
-
-        $draftRow = $this->layoutLoader->loadLayoutData($layoutId, Value::STATUS_DRAFT);
-        if ($draftRow === null) {
+        if ($status !== null && LayoutLoader::getExponentialStatus($status) === null) {
             return;
         }
 
-        if (!$this->layoutExists($layoutId, Value::STATUS_PUBLISHED)) {
-            throw ReadOnlyStorageException::cannotStore('the layout was never published, so it would be deleted together with its draft');
+        $isPublished = $this->layoutExists($layoutId, Value::STATUS_PUBLISHED);
+        if ($isPublished && $status !== Value::STATUS_DRAFT) {
+            throw ReadOnlyStorageException::cannotStore('a published layout can be used by mappings and by other layouts, which are changed when it is deleted there');
         }
 
-        $this->getLayoutWriter()->deleteDraft($draftRow);
+        $draftRow = $this->layoutLoader->loadLayoutData($layoutId, Value::STATUS_DRAFT);
+        if ($draftRow !== null) {
+            $this->getLayoutWriter()->deleteDraft($draftRow, !$isPublished);
+        }
     }
 
     public function deleteLayoutTranslation(Layout $layout, string $locale): Layout
@@ -280,6 +378,59 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
         }
 
         return $row;
+    }
+
+    /**
+     * @param array<string, mixed> $layoutRow
+     *
+     * @return array<string, mixed>
+     */
+    private function loadZoneRow(array $layoutRow, string $identifier): array
+    {
+        $zoneRows = $this->layoutLoader->loadZoneGroups($layoutRow)[$identifier] ?? [];
+
+        if (count($zoneRows) === 0) {
+            throw new NotFoundException('zone', $identifier);
+        }
+
+        if (count($zoneRows) > 1) {
+            throw ReadOnlyStorageException::cannotStore(
+                sprintf('the zone "%s" stands for more than one zone of the layout there (%s)', $identifier, implode(', ', array_column($zoneRows, 'identifier'))),
+            );
+        }
+
+        return $zoneRows[0];
+    }
+
+    /**
+     * Returns the values which link a zone of the layout to the published zone, or which remove the link.
+     *
+     * @param array<string, mixed> $layoutRow
+     *
+     * @return array{linked_layout_id: int|null, linked_zone_identifier: string|null}
+     */
+    private function getLinkValues(array $layoutRow, ?Zone $linkedZone): array
+    {
+        if ($linkedZone === null) {
+            return ['linked_layout_id' => null, 'linked_zone_identifier' => null];
+        }
+
+        $linkedLayoutRow = $this->loadLayoutRow($linkedZone->layoutId, Value::STATUS_PUBLISHED);
+        if (!(bool) ($linkedLayoutRow['shared'] ?? false) || $linkedLayoutRow['identifier'] === $layoutRow['identifier']) {
+            throw ReadOnlyStorageException::cannotStore('zones can only be linked to zones of another layout, which is shared');
+        }
+
+        return [
+            'linked_layout_id' => (int) $linkedLayoutRow['id'],
+            'linked_zone_identifier' => (string) $this->loadZoneRow($linkedLayoutRow, $linkedZone->identifier)['identifier'],
+        ];
+    }
+
+    private function refuseDescription(?string $description): void
+    {
+        if (trim($description ?? '') !== '') {
+            throw ReadOnlyStorageException::cannotStore('layouts do not have a description there');
+        }
     }
 
     /**
