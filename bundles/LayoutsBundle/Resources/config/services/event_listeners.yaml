@@ -31,8 +31,25 @@ services:
 
     netgen_layouts.event_listener.block_view.get_twig_block_content:
         class: Netgen\Bundle\LayoutsBundle\EventListener\BlockView\GetTwigBlockContentListener
+        arguments:
+            - "@netgen_layouts.event_listener.block_view.missing_block_reporter"
         tags:
             - { name: kernel.event_subscriber }
+
+    netgen_layouts.event_listener.block_view.missing_block:
+        class: Netgen\Bundle\LayoutsBundle\EventListener\BlockView\MissingBlockListener
+        arguments:
+            - "@netgen_layouts.event_listener.block_view.missing_block_reporter"
+        tags:
+            - { name: kernel.event_subscriber }
+
+    netgen_layouts.event_listener.block_view.missing_block_reporter:
+        class: Netgen\Bundle\LayoutsBundle\EventListener\BlockView\MissingBlockReporter
+        arguments:
+            - "@?logger"
+            - "%kernel.debug%"
+        tags:
+            - { name: monolog.logger, channel: nglayouts }
 
     netgen_layouts.event_listener.http_cache.invalidation:
         class: Netgen\Bundle\LayoutsBundle\EventListener\HttpCache\InvalidationListener
