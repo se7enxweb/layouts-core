@@ -20,4 +20,17 @@ final class ReadOnlyStorageException extends RuntimeException implements Excepti
             ),
         );
     }
+
+    /**
+     * Used for operations which are available, when they would write something that Exponential cannot hold.
+     */
+    public static function cannotStore(string $reason): self
+    {
+        return new self(
+            sprintf(
+                'The change is not saved: %s. The layouts of this site are stored by Exponential Layouts, make this change in Exponential.',
+                $reason,
+            ),
+        );
+    }
 }

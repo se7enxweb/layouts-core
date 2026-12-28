@@ -37,10 +37,27 @@ Exponential can purge these pages at once with its extension `exp_proxy_purge` (
 here (`ngl-layout-<uuid>` and `ngl-origin-layout-<uuid>`), and `ngl-rules` when its mappings change: every page whose
 layout is selected with the mappings made in Exponential has this tag, also if no layout was found for it.
 
-These layouts are read-only here for now. Every attempt to change one ends with
-`Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException`; edit them in Exponential. Blocks, query types
-and layout types which the application does not define do not break the page: such a block renders nothing, such
-a query finds nothing, and such a layout is shown with the `layout_2` layout type.
+These layouts can be edited here in part. What works on `explayouts_*` tables:
+
+* creating a draft of a published layout, publishing it, and discarding it,
+* changing the name of the draft and of its blocks,
+* changing parameters of blocks in the main language of the layout.
+
+Each change is one database transaction, and the result is what Exponential stores for the same change. Everything
+else (adding, moving and deleting blocks, view types, block translations, collections, new layouts, mappings) has
+to be done in Exponential. Such a change is refused with
+`Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException` before anything is saved, and the administration
+interface shows the reason.
+
+The administration shows what is not available: such buttons are hidden or gray, and explain why.
+
+Exponential does not keep a previous version of a published layout, so there is nothing to restore after publishing.
+Publishing here does not start the publish events of Exponential. A layout for which a mapping is waiting in
+Exponential can therefore be published only there, and pages which Exponential itself has in its cache change when
+that cache expires or is cleared.
+
+Blocks, query types and layout types which the application does not define do not break the page: such a block
+renders nothing, such a query finds nothing, and such a layout is shown with the `layout_2` layout type.
 
 ## For developers
 

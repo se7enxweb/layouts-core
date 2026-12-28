@@ -28,6 +28,11 @@ services:
         tags:
             - { name: kernel.reset, method: reset }
 
+    netgen_layouts.persistence.storage_capabilities:
+        class: Netgen\Layouts\Persistence\Storage\StorageCapabilities
+        arguments:
+            - "@netgen_layouts.persistence.storage_selector"
+
     netgen_layouts.persistence.auto.layout.handler:
         class: Netgen\Layouts\Persistence\Storage\LayoutHandler
         arguments:
@@ -56,7 +61,7 @@ services:
             - "@netgen_layouts.persistence.exponential.layout_resolver.handler"
             - "@netgen_layouts.persistence.storage_selector"
 
-    # Tables of Exponential Layouts, which are only read
+    # Tables of Exponential Layouts
 
     netgen_layouts.persistence.exponential.layout_type_filter:
         class: Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter
@@ -122,6 +127,17 @@ services:
             - "@netgen_layouts.persistence.exponential.identifier_map"
             - "@netgen_layouts.persistence.exponential.locale_mapper"
 
+    netgen_layouts.persistence.exponential.layout_writer:
+        class: Netgen\Layouts\Persistence\Exponential\LayoutWriter
+        arguments:
+            - "@database_connection"
+            - "@netgen_layouts.persistence.exponential.gateway"
+
+    netgen_layouts.persistence.exponential.parameter_denormalizer:
+        class: Netgen\Layouts\Persistence\Exponential\ParameterDenormalizer
+        arguments:
+            - "@netgen_layouts.persistence.exponential.parameter_normalizer"
+
     netgen_layouts.persistence.exponential.rule_matcher:
         class: Netgen\Layouts\Persistence\Exponential\RuleMatcher
 
@@ -131,6 +147,7 @@ services:
             - "@netgen_layouts.persistence.exponential.gateway"
             - "@netgen_layouts.persistence.exponential.layout_loader"
             - "@netgen_layouts.persistence.exponential.identifier_map"
+            - "@netgen_layouts.persistence.exponential.layout_writer"
 
     netgen_layouts.persistence.exponential.block.handler:
         class: Netgen\Layouts\Persistence\Exponential\Handler\BlockHandler
@@ -142,6 +159,8 @@ services:
             - "@netgen_layouts.persistence.exponential.parameter_normalizer"
             - "@netgen_layouts.persistence.exponential.reference_resolver"
             - "@netgen_layouts.persistence.exponential.locale_mapper"
+            - "@netgen_layouts.persistence.exponential.layout_writer"
+            - "@netgen_layouts.persistence.exponential.parameter_denormalizer"
 
     netgen_layouts.persistence.exponential.collection.handler:
         class: Netgen\Layouts\Persistence\Exponential\Handler\CollectionHandler

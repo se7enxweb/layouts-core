@@ -48,7 +48,7 @@
         (type_dynamic): 'block.edit.collection_type.dynamic_collection'|trans,
     } %}
 
-    <div class="xeditable" data-input data-xeditable-name="collection_type" {% if block.locale != block.mainLocale %}data-disabled="true"{% endif %}>
+    <div class="xeditable" data-input data-xeditable-name="collection_type" {% if block.locale != block.mainLocale or not nglayouts_admin.supports('nglayouts:collection:edit') %}data-disabled="true"{% endif %}>
         <div class="current">
             <label>{{ 'block.edit.collection_type'|trans }} <span class="ngl-tooltip" title="{{ 'block.edit.collection_type.tooltip'|trans }}"><i class="material-icons">help</i></span></label>
 

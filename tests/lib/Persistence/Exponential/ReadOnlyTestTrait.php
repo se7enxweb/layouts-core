@@ -13,20 +13,23 @@ use ReflectionObject;
 use ReflectionParameter;
 
 use function array_map;
+use function in_array;
 use function preg_match;
 use function sprintf;
 
 trait ReadOnlyTestTrait
 {
     /**
-     * Calls every method of the handler which writes and returns the number of them.
+     * Calls every method of the handler which writes, except for the supported ones, and returns the number of them.
+     *
+     * @param string[] $supportedMethods
      */
-    private function assertAllWritesAreRefused(object $handler): int
+    private function assertAllWritesAreRefused(object $handler, array $supportedMethods = []): int
     {
         $count = 0;
 
         foreach ((new ReflectionObject($handler))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
-            if (preg_match('/^(__construct$|load|get|match|\w+Exists$)/', $method->getName()) === 1) {
+            if (preg_match('/^(__construct$|load|get|match|\w+Exists$)/', $method->getName()) === 1 || in_array($method->getName(), $supportedMethods, true)) {
                 continue;
             }
 
