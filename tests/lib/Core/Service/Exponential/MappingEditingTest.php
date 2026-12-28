@@ -19,9 +19,11 @@ use Ramsey\Uuid\Uuid;
 use Throwable;
 
 use function array_column;
+use function array_diff;
 use function array_diff_key;
 use function array_filter;
 use function array_map;
+use function array_slice;
 use function array_values;
 use function count;
 use function json_decode;
@@ -222,6 +224,60 @@ final class MappingEditingTest extends CoreTestCase
         $this->layoutResolverService->publishRule($this->loadDraft(1));
         self::assertSame(['6'], $this->getDraftIds());
         self::assertCount(1, $this->loadDraft(6)->getConditions());
+    }
+
+    /**
+     * The name of one draft can be the beginning of the name of another one.
+     *
+     * @param int[] $ruleIds
+     *
+     * @dataProvider similarIdsDataProvider
+     */
+    public function testDraftsOfSimilarIds(array $ruleIds): void
+    {
+        $ruleRow = $this->loadAllRows()['explayouts_rule'][5];
+        foreach (array_diff($ruleIds, [5]) as $ruleId) {
+            $this->databaseConnection->insert('explayouts_rule', ['id' => $ruleId] + $ruleRow);
+        }
+
+        $this->gateway->reset();
+        foreach ($ruleIds as $ruleId) {
+            $this->layoutResolverService->createRuleDraft($this->loadRule($ruleId));
+        }
+
+        // Every draft is saved again while the other ones exist
+        foreach ($ruleIds as $ruleId) {
+            $this->addTarget($this->loadDraft($ruleId), 'ibexa_semantic_path_info_prefix', '/section-' . $ruleId);
+            $this->linkLayout($this->loadDraft($ruleId), self::SHARED_UUID);
+        }
+
+        foreach ($ruleIds as $index => $ruleId) {
+            $published = $this->layoutResolverService->publishRule($this->loadDraft($ruleId));
+            self::assertContains('/section-' . $ruleId, $this->getTargetValues($published));
+
+            // Only this draft is gone
+            self::assertEqualsCanonicalizing(array_slice($ruleIds, $index + 1), array_map('intval', $this->getDraftIds()));
+        }
+
+        $after = $this->loadAllRows();
+        foreach ($ruleIds as $ruleId) {
+            self::assertSame('1', $after['explayouts_rule'][$ruleId]['layout_id']);
+            self::assertContains('/section-' . $ruleId, array_column($this->getParts($after, 'target', $ruleId), 1));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{int[]}>
+     */
+    public static function similarIdsDataProvider(): iterable
+    {
+        yield '5 and 51' => [[5, 51]];
+
+        yield '51 and 5' => [[51, 5]];
+
+        yield '5 and 50' => [[5, 50]];
+
+        yield '50, 5 and 51' => [[50, 5, 51]];
     }
 
     /**

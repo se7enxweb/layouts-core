@@ -102,11 +102,13 @@ final class RuleDraftStorage
 
         $draft['modified'] = time();
         $value = json_encode($draft, JSON_THROW_ON_ERROR);
-        $this->connection->insert('ezsite_data', ['name' => self::NAME_PREFIX . $ruleId, 'value' => $value]);
+        $name = self::NAME_PREFIX . $ruleId;
+        $this->connection->insert('ezsite_data', ['name' => $name, 'value' => $value]);
         $this->gateway->reset();
 
-        // MySQL can shorten a value which is too long without an error
-        if ($this->gateway->loadSiteData(self::NAME_PREFIX . $ruleId) !== [self::NAME_PREFIX . $ruleId => $value]) {
+        // MySQL can shorten a value which is too long without an error. Drafts of other mappings can begin with the same
+        // name, such as those of 5 and 51.
+        if (($this->gateway->loadSiteData($name)[$name] ?? null) !== $value) {
             throw ReadOnlyStorageException::cannotStore(sprintf('the database cannot hold the draft of mapping %d', $ruleId));
         }
     }
