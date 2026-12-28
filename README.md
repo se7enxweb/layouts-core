@@ -22,7 +22,7 @@ netgen_layouts:
 * `exponential`: always use `explayouts_*` tables.
 * `platform`: always use `nglayouts_*` tables.
 
-A change made in Exponential does not purge the HTTP cache in front of the platform. The pages whose layout is read
+A change made in Exponential does not purge the HTTP cache in front of the platform by default. The pages whose layout is read
 from `explayouts_*` tables are therefore kept in shared caches for at most a minute. The limit is in seconds, and
 `null` turns it off:
 
@@ -31,6 +31,11 @@ netgen_layouts:
     http_cache:
         exponential_max_age: 60
 ```
+
+Exponential can purge these pages at once with its extension `exp_proxy_purge` (`[PlatformSettings] LayoutTags` in
+`exp_proxy_purge.ini`). The limit can then be raised or turned off. Exponential purges the same tags as a change made
+here (`ngl-layout-<uuid>` and `ngl-origin-layout-<uuid>`), and `ngl-rules` when its mappings change: every page whose
+layout is selected with the mappings made in Exponential has this tag, also if no layout was found for it.
 
 These layouts are read-only here for now. Every attempt to change one ends with
 `Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException`; edit them in Exponential. Blocks, query types
