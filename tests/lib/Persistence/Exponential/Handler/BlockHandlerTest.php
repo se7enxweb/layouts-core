@@ -145,6 +145,10 @@ final class BlockHandlerTest extends TestCase
         self::assertSame('section_centered', $block->viewType);
         self::assertSame($parameters, $block->parameters['en_GB']);
         self::assertSame(['title' => 'Neueste Nachrichten'] + $parameters, $block->parameters['de_DE']);
+
+        // Exponential shows the main language if the translation is empty
+        $this->databaseConnection->update('explayouts_block_parameter_translation', ['value' => ''], ['id' => 1]);
+        self::assertSame($parameters, $this->blockHandler->loadBlock(201, Value::STATUS_PUBLISHED)->parameters['de_DE']);
     }
 
     public function testParametersAreTypedAndHaveDefaults(): void
@@ -191,7 +195,11 @@ final class BlockHandlerTest extends TestCase
         // A block without a counterpart keeps its data
         $image = $this->blockHandler->loadBlock(209, Value::STATUS_PUBLISHED);
         self::assertSame('image', $image->definitionIdentifier);
-        self::assertSame(['en_GB' => ['image_url' => '/var/image.png']], $image->parameters);
+        self::assertSame(['de_DE' => ['image_url' => '/var/image.png'], 'en_GB' => ['image_url' => '/var/image.png']], $image->parameters);
+
+        // A gallery of any kind can have the view type of another one
+        $this->databaseConnection->update('explayouts_block', ['view_type' => 'slider'], ['id' => 210]);
+        self::assertSame('slider', $this->blockHandler->loadBlock(210, Value::STATUS_PUBLISHED)->viewType);
     }
 
     public function testBlockIsFoundByItsUuidInBothStatuses(): void
@@ -220,7 +228,20 @@ final class BlockHandlerTest extends TestCase
 
     public function testWritesAreRefused(): void
     {
-        self::assertSame(12, $this->assertAllWritesAreRefused($this->blockHandler, ['updateBlock', 'updateBlockTranslation']));
+        $supportedMethods = [
+            'createBlock',
+            'createBlockTranslation',
+            'updateBlock',
+            'updateBlockTranslation',
+            'setMainTranslation',
+            'copyBlock',
+            'moveBlock',
+            'moveBlockToPosition',
+            'restoreBlock',
+            'deleteBlock',
+        ];
+
+        self::assertSame(4, $this->assertAllWritesAreRefused($this->blockHandler, $supportedMethods));
     }
 
     /**

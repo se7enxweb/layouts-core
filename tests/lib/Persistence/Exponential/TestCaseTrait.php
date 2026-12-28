@@ -180,6 +180,7 @@ trait TestCaseTrait
             $this->definitions,
             $this->parameterNormalizer,
             $this->referenceResolver,
+            $this->layoutWriter,
         );
     }
 
@@ -209,9 +210,14 @@ trait TestCaseTrait
                                 'tag' => [new ParameterType\ChoiceType(), ['multiple' => false, 'options' => ['H1' => 'h1', 'H2' => 'h2', 'H3' => 'h3']], 'h1'],
                                 'use_link' => [
                                     new ParameterType\Compound\BooleanType(),
-                                    [],
+                                    ['translatable' => true],
                                     false,
-                                    ['link' => new ParameterType\LinkType(new ValueTypeRegistry([]), new RemoteIdConverter($this->createMock(CmsItemLoaderInterface::class)))],
+                                    [
+                                        'link' => [
+                                            new ParameterType\LinkType(new ValueTypeRegistry([]), new RemoteIdConverter($this->createMock(CmsItemLoaderInterface::class))),
+                                            ['translatable' => true],
+                                        ],
+                                    ],
                                 ],
                             ] + $common,
                             ['title' => ['standard'], 'section_centered' => ['standard']],
@@ -249,9 +255,11 @@ trait TestCaseTrait
                             ['content' => new ParameterType\IntegerType(), 'content_type_identifier' => new ParameterType\IdentifierType()],
                             [],
                         ),
+                        'project_block' => $this->createBlockDefinition('project_block', [], ['default' => ['standard']]),
                         'two_columns' => ContainerDefinition::fromArray(
                             [
                                 'identifier' => 'two_columns',
+                                'isTranslatable' => false,
                                 'handler' => new ContainerDefinitionHandler([], ['left', 'right']),
                                 'configProvider' => $this->createConfigProvider('two_columns', ['two_columns_50_50' => ['standard'], 'two_columns_33_66' => ['standard']]),
                             ],
@@ -308,6 +316,7 @@ trait TestCaseTrait
         return BlockDefinition::fromArray(
             [
                 'identifier' => $identifier,
+                'isTranslatable' => true,
                 'handler' => new BlockDefinitionHandler(),
                 'parameterDefinitions' => $this->createParameterDefinitions($parameters),
                 'configProvider' => $this->createConfigProvider($identifier, $viewTypes),

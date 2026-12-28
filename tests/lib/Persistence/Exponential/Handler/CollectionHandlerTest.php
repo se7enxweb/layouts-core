@@ -180,7 +180,7 @@ final class CollectionHandlerTest extends TestCase
 
     public function testWritesAreRefused(): void
     {
-        self::assertGreaterThan(20, $this->assertAllWritesAreRefused($this->collectionHandler));
+        self::assertGreaterThan(20, $this->assertAllWritesAreRefused($this->collectionHandler, ['createCollection']));
     }
 
     private function loadBlockCollection(int $blockId): Collection

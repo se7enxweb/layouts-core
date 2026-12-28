@@ -14,7 +14,6 @@
   var refusals = [];
 
   var unavailable = [
-    '.left-toolbar .js-open',
     '.left-toolbar .js-layout-mapper',
     '.collection-items[data-disabled="true"]',
   ].join(',');
@@ -35,9 +34,15 @@
     }).on('apply', onClose || function () {}).open();
   }
 
-  // Blocks and items cannot be dragged
+  // Items of blocks cannot be dragged
   if ($.ui && $.ui.sortable) {
-    $.ui.sortable.prototype._mouseCapture = function () { return false; };
+    var mouseCapture = $.ui.sortable.prototype._mouseCapture;
+
+    $.ui.sortable.prototype._mouseCapture = function () {
+      return this.element.closest('.collection-items[data-disabled="true"]').length ?
+        false :
+        mouseCapture.apply(this, arguments);
+    };
   }
 
   document.addEventListener('click', function (event) {

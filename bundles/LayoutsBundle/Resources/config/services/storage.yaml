@@ -171,6 +171,7 @@ services:
             - "@netgen_layouts.persistence.exponential.definitions"
             - "@netgen_layouts.persistence.exponential.parameter_normalizer"
             - "@netgen_layouts.persistence.exponential.reference_resolver"
+            - "@netgen_layouts.persistence.exponential.layout_writer"
 
     netgen_layouts.persistence.exponential.layout_resolver.handler:
         class: Netgen\Layouts\Persistence\Exponential\Handler\LayoutResolverHandler

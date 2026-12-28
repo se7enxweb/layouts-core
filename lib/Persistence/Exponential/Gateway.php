@@ -11,6 +11,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use function array_column;
 use function array_fill_keys;
 use function array_filter;
+use function array_map;
 use function array_slice;
 use function array_values;
 use function count;
@@ -482,12 +483,43 @@ final class Gateway
      */
     public function loadDefaultLanguageCode(): ?string
     {
-        $row = $this->fetchFromOptionalTable(
-            'ezcontent_language',
-            'SELECT locale FROM ezcontent_language WHERE disabled = 0 ORDER BY id ASC',
-        )[0] ?? null;
+        return $this->loadLanguageCodes()[0] ?? null;
+    }
 
-        return $row !== null ? (string) $row['locale'] : null;
+    /**
+     * Returns the codes of the languages of the site, the default one first.
+     *
+     * @return string[]
+     */
+    public function loadLanguageCodes(): array
+    {
+        return array_map(
+            static fn (array $row): string => (string) $row['locale'],
+            $this->fetchFromOptionalTable(
+                'ezcontent_language',
+                'SELECT locale FROM ezcontent_language WHERE disabled = 0 ORDER BY id ASC',
+            ),
+        );
+    }
+
+    /**
+     * Returns if any of the blocks uses the block definition, which means that Exponential knows it.
+     */
+    public function usesBlockDefinition(string $identifier): bool
+    {
+        return count(
+            $this->fetch('SELECT id FROM explayouts_block WHERE definition_identifier = ? ORDER BY id ASC LIMIT 1', [$identifier]),
+        ) > 0;
+    }
+
+    /**
+     * Returns if the version of the extension can translate blocks.
+     */
+    public function hasBlockTranslations(): bool
+    {
+        $this->fetchFromOptionalTable('explayouts_block_parameter_translation', 'SELECT id FROM explayouts_block_parameter_translation LIMIT 1');
+
+        return $this->tables['explayouts_block_parameter_translation'] ?? false;
     }
 
     /**

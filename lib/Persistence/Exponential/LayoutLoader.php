@@ -103,6 +103,13 @@ final class LayoutLoader
             array_map(static fn (array $row): int => (int) $row['id'], $rows),
         );
 
+        // Blocks of a draft can be translated to any language of the site, the languages do not belong to the layout
+        foreach ($rows as $row) {
+            if ((int) $row['status'] === Gateway::STATUS_DRAFT && $this->gateway->hasBlockTranslations()) {
+                $languages[(int) $row['id']] = [...$languages[(int) $row['id']] ?? [], ...$this->gateway->loadLanguageCodes()];
+            }
+        }
+
         return array_values(
             array_map(
                 function (array $row) use ($languages): Layout {

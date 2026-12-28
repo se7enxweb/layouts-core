@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Netgen\Bundle\LayoutsAdminBundle\Tests\Form\App\Extension;
 
 use Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension\StorageCapabilitiesExtension;
-use Netgen\Layouts\API\Values\Block\Block;
 use Netgen\Layouts\Layout\Form\EditType as LayoutEditType;
 use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
 use Netgen\Layouts\Persistence\Storage\StorageSelector;
@@ -45,13 +44,14 @@ final class StorageCapabilitiesExtensionTest extends TestCase
 
     public function testFieldsWhichExponentialCannotStoreAreDisabled(): void
     {
-        $builder = $this->buildForm(StorageSelector::STORAGE_EXPONENTIAL, ['block' => $this->createBlock('en')]);
+        $builder = $this->buildForm(StorageSelector::STORAGE_EXPONENTIAL, []);
 
-        foreach (['description', 'view_type', 'item_view_type', 'offset', 'limit'] as $field) {
+        foreach (['description', 'offset', 'limit'] as $field) {
             self::assertTrue($builder->get($field)->getDisabled(), $field);
         }
 
         self::assertFalse($builder->get('name')->getDisabled());
+        self::assertFalse($builder->get('view_type')->getDisabled());
         self::assertFalse($builder->get('parameters')->get('title')->getDisabled());
     }
 
@@ -62,20 +62,13 @@ final class StorageCapabilitiesExtensionTest extends TestCase
         self::assertTrue($builder->get('parameters')->get('title')->getDisabled());
     }
 
-    public function testParametersOfTranslationsAreDisabled(): void
-    {
-        $builder = $this->buildForm(StorageSelector::STORAGE_EXPONENTIAL, ['block' => $this->createBlock('hr')]);
-
-        self::assertTrue($builder->get('parameters')->get('title')->getDisabled());
-    }
-
     public function testDisabledFieldKeepsItsValue(): void
     {
         $form = $this->buildForm(StorageSelector::STORAGE_EXPONENTIAL, [])->getForm();
-        $form->submit(['name' => 'New name', 'view_type' => 'new']);
+        $form->submit(['name' => 'New name', 'description' => 'new']);
 
         self::assertSame('New name', $form->getData()['name']);
-        self::assertSame('old', $form->getData()['view_type']);
+        self::assertSame('old', $form->getData()['description']);
     }
 
     /**
@@ -103,17 +96,12 @@ final class StorageCapabilitiesExtensionTest extends TestCase
         self::assertSame(StorageCapabilitiesExtension::getExtendedTypes(), $extendedTypes);
     }
 
-    private function createBlock(string $locale): Block
-    {
-        return Block::fromArray(['locale' => $locale, 'mainLocale' => 'en']);
-    }
-
     /**
      * @param array<string, mixed> $options
      */
     private function buildForm(string $storage, array $options): FormBuilderInterface
     {
-        $builder = Forms::createFormFactory()->createBuilder(FormType::class, ['name' => 'Name', 'view_type' => 'old']);
+        $builder = Forms::createFormFactory()->createBuilder(FormType::class, ['name' => 'Name', 'description' => 'old']);
         foreach (['name', 'description', 'view_type', 'item_view_type', 'offset', 'limit'] as $field) {
             $builder->add($field, TextType::class);
         }

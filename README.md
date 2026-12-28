@@ -40,14 +40,20 @@ layout is selected with the mappings made in Exponential has this tag, also if n
 These layouts can be edited here in part. What works on `explayouts_*` tables:
 
 * creating a draft of a published layout, publishing it, and discarding it,
-* changing the name of the draft and of its blocks,
-* changing parameters of blocks in the main language of the layout.
+* changing the name of the draft,
+* adding, copying, moving, reverting and deleting blocks, also in containers,
+* changing the name, the view types and the parameters of blocks,
+* translating texts of blocks to any language of the site.
 
 Each change is one database transaction, and the result is what Exponential stores for the same change. Everything
-else (adding, moving and deleting blocks, view types, block translations, collections, new layouts, mappings) has
-to be done in Exponential. Such a change is refused with
-`Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException` before anything is saved, and the administration
-interface shows the reason.
+else (items and queries of blocks, linked zones, new layouts, mappings) has to be done in Exponential. Such a change
+is refused with `Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException` before anything is saved, and the
+administration interface shows the reason.
+
+New blocks are stored under the name which Exponential uses, e.g. `html_snippet` as `html`. A block definition of the
+project can be added when Exponential has it too, which is known as soon as one of its layouts uses it. Exponential
+shows a translation only for the texts of its block definitions, and the main language for texts which are not
+translated.
 
 The administration shows what is not available: such buttons are hidden or gray, and explain why.
 

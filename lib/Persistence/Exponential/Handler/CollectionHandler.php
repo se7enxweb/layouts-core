@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Persistence\Exponential\Handler;
 
+use Netgen\Layouts\Exception\BadStateException;
 use Netgen\Layouts\Exception\NotFoundException;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 use Netgen\Layouts\Persistence\Exponential\Definitions;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\IdentifierMap;
+use Netgen\Layouts\Persistence\Exponential\LayoutWriter;
 use Netgen\Layouts\Persistence\Exponential\ParameterNormalizer;
 use Netgen\Layouts\Persistence\Exponential\ReferenceResolver;
 use Netgen\Layouts\Persistence\Exponential\UuidFactory;
@@ -28,6 +30,7 @@ use Netgen\Layouts\Persistence\Values\Collection\QueryTranslationUpdateStruct;
 use Netgen\Layouts\Persistence\Values\Collection\Slot;
 use Netgen\Layouts\Persistence\Values\Collection\SlotCreateStruct;
 use Netgen\Layouts\Persistence\Values\Collection\SlotUpdateStruct;
+use Netgen\Layouts\Persistence\Values\Value;
 use Ramsey\Uuid\UuidInterface;
 
 use function array_map;
@@ -87,13 +90,16 @@ final class CollectionHandler implements CollectionHandlerInterface
 
     private ReferenceResolver $referenceResolver;
 
+    private ?LayoutWriter $layoutWriter;
+
     public function __construct(
         Gateway $gateway,
         BlockHandlerInterface $blockHandler,
         IdentifierMap $identifierMap,
         Definitions $definitions,
         ParameterNormalizer $parameterNormalizer,
-        ReferenceResolver $referenceResolver
+        ReferenceResolver $referenceResolver,
+        ?LayoutWriter $layoutWriter = null
     ) {
         $this->gateway = $gateway;
         $this->blockHandler = $blockHandler;
@@ -101,6 +107,7 @@ final class CollectionHandler implements CollectionHandlerInterface
         $this->definitions = $definitions;
         $this->parameterNormalizer = $parameterNormalizer;
         $this->referenceResolver = $referenceResolver;
+        $this->layoutWriter = $layoutWriter;
     }
 
     public function loadCollection($collectionId, int $status): Collection
@@ -289,12 +296,38 @@ final class CollectionHandler implements CollectionHandlerInterface
 
     public function createCollection(CollectionCreateStruct $collectionCreateStruct, Block $block, string $collectionIdentifier): Collection
     {
-        throw ReadOnlyStorageException::cannotWrite('createCollection');
+        if ($this->layoutWriter === null || $block->id <= 0 || $block->status !== Value::STATUS_DRAFT) {
+            throw ReadOnlyStorageException::cannotWrite('createCollection');
+        }
+
+        if ($collectionIdentifier !== self::COLLECTION_IDENTIFIER) {
+            throw ReadOnlyStorageException::cannotStore('a block has a single collection there');
+        }
+
+        if ($this->gateway->loadBlockCollection($block->id) !== null) {
+            throw new BadStateException('block', 'Block already has a collection.');
+        }
+
+        $layoutWriter = $this->layoutWriter;
+        $collectionId = 0;
+        $layoutWriter->changeBlocks(
+            $block->layoutId,
+            static function () use ($layoutWriter, $block, $collectionCreateStruct, &$collectionId): void {
+                $collectionId = $layoutWriter->createCollection($block->id, $collectionCreateStruct->offset, (int) $collectionCreateStruct->limit);
+            },
+        );
+
+        return $this->loadCollection($collectionId, $block->status);
     }
 
     public function createCollectionTranslation(Collection $collection, string $locale, string $sourceLocale): Collection
     {
-        throw ReadOnlyStorageException::cannotWrite('createCollectionTranslation');
+        // Exponential shows the same items in all languages
+        if (!isset($collection->id) || $sourceLocale !== $collection->mainLocale) {
+            throw ReadOnlyStorageException::cannotWrite('createCollectionTranslation');
+        }
+
+        return $collection;
     }
 
     public function createCollectionReference(Collection $collection, Block $block, string $collectionIdentifier): CollectionReference
