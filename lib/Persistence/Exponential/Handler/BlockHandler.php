@@ -199,7 +199,7 @@ final class BlockHandler implements BlockHandlerInterface
 
         $row = $numericId !== null ?
             $this->gateway->loadBlock($numericId, $exponentialStatus) :
-            $this->gateway->loadBlockByUuid((string) $blockId, $exponentialStatus);
+            $this->gateway->loadBlockByUuid($blockId, $exponentialStatus);
 
         if ($row === null || in_array((int) $row['id'], $visitedIds, true)) {
             return null;

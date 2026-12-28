@@ -15,12 +15,12 @@ use function is_array;
 use function is_numeric;
 use function is_scalar;
 use function json_decode;
-use function ltrim;
+use function mb_ltrim;
+use function mb_trim;
 use function preg_match;
 use function sprintf;
 use function str_contains;
 use function str_starts_with;
-use function mb_trim;
 
 /**
  * Matches the targets of Exponential Layouts rules and converts the values of targets and conditions to the format
@@ -47,7 +47,7 @@ final class RuleMatcher
             return false;
         }
 
-        $path = '/' . ltrim((string) $requestValue, '/');
+        $path = '/' . mb_ltrim((string) $requestValue, '/');
 
         switch ($type) {
             case 'path':
@@ -58,7 +58,7 @@ final class RuleMatcher
                 return str_starts_with($path, $this->normalizePath($value));
 
             case 'path_regex':
-                return $this->matchesExpression($value, ltrim($path, '/'));
+                return $this->matchesExpression($value, mb_ltrim($path, '/'));
         }
 
         return false;
@@ -110,7 +110,7 @@ final class RuleMatcher
 
     private function normalizePath(string $path): string
     {
-        $path = ltrim($path, '/');
+        $path = mb_ltrim($path, '/');
 
         return $path === 'home' ? '/' : '/' . $path;
     }

@@ -32,6 +32,9 @@ final class HttpCacheNodeTest extends TestCase
         );
     }
 
+    /**
+     * @return iterable<mixed>
+     */
     public static function exponentialMaxAgeDataProvider(): iterable
     {
         yield [[], 60];

@@ -6,16 +6,17 @@ namespace Netgen\Bundle\LayoutsBundle\DependencyInjection\ConfigurationNode;
 
 use Netgen\Bundle\LayoutsBundle\DependencyInjection\ConfigurationNodeInterface;
 use Netgen\Layouts\Persistence\Storage\StorageSelector;
-use Symfony\Component\Config\Definition\Builder\NodeDefinition;
+use Symfony\Component\Config\Definition\Builder\EnumNodeDefinition;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 
 final class StorageNode implements ConfigurationNodeInterface
 {
-    public function getConfigurationNode(): NodeDefinition
+    /**
+     * @return \Symfony\Component\Config\Definition\Builder\EnumNodeDefinition<\Symfony\Component\Config\Definition\Builder\TreeBuilder<'enum'>>
+     */
+    public function getConfigurationNode(): EnumNodeDefinition
     {
         $treeBuilder = new TreeBuilder('storage', 'enum');
-
-        /** @var \Symfony\Component\Config\Definition\Builder\EnumNodeDefinition $node */
         $node = $treeBuilder->getRootNode();
 
         $node

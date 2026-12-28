@@ -155,7 +155,7 @@ final class HandlerTest extends TestCase
         $connection
             ->method('executeQuery')
             ->willReturnCallback(
-                function (string $query) use ($platformHasLayouts): Result {
+                static function (string $query) use ($platformHasLayouts): Result {
                     $rows = str_contains($query, 'nglayouts_layout') ?
                         ($platformHasLayouts ? [['id' => 1]] : []) :
                         [['layout_type' => 'layout_2']];

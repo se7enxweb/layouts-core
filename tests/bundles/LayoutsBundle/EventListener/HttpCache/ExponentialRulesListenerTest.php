@@ -42,7 +42,7 @@ final class ExponentialRulesListenerTest extends TestCase
         bool $tagged,
         array $attributes,
         string $storage = StorageSelector::STORAGE_EXPONENTIAL,
-        int $requestType = HttpKernelInterface::MAIN_REQUEST
+        int $requestType = HttpKernelInterface::MAIN_REQUEST,
     ): void {
         $responseTagger = new SymfonyResponseTagger();
 
@@ -61,6 +61,9 @@ final class ExponentialRulesListenerTest extends TestCase
         $this->sendResponse(null, ['nglLayoutView' => false]);
     }
 
+    /**
+     * @return iterable<mixed>
+     */
     public static function responseDataProvider(): iterable
     {
         yield 'layout' => [true, ['nglLayoutView' => new LayoutView(new Layout())]];
@@ -87,7 +90,7 @@ final class ExponentialRulesListenerTest extends TestCase
         ?SymfonyResponseTagger $responseTagger,
         array $attributes,
         string $storage = StorageSelector::STORAGE_EXPONENTIAL,
-        int $requestType = HttpKernelInterface::MAIN_REQUEST
+        int $requestType = HttpKernelInterface::MAIN_REQUEST,
     ): void {
         $request = Request::create('/');
         $request->attributes->add($attributes);

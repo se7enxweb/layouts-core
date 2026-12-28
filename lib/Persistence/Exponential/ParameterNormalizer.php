@@ -19,9 +19,9 @@ use function is_numeric;
 use function is_scalar;
 use function is_string;
 use function json_decode;
-use function ltrim;
-use function str_starts_with;
+use function mb_ltrim;
 use function mb_trim;
+use function str_starts_with;
 
 /**
  * Converts the parameter values stored by Exponential Layouts, which are strings in blocks, to the values which the
@@ -230,7 +230,7 @@ final class ParameterNormalizer
         } elseif ($type === LinkType::Internal->value) {
             // An internal link in Exponential is an address relative to the site
             $type = LinkType::RelativeUrl->value;
-            $address = '/' . ltrim($address, '/');
+            $address = '/' . mb_ltrim($address, '/');
         } elseif ($type === '') {
             $type = str_starts_with($address, '/') ? LinkType::RelativeUrl->value : LinkType::Url->value;
         }

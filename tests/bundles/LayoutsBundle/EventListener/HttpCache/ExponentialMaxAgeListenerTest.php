@@ -42,7 +42,7 @@ final class ExponentialMaxAgeListenerTest extends TestCase
         array $attributes = ['nglLayoutView' => false],
         string $storage = StorageSelector::STORAGE_EXPONENTIAL,
         ?int $maxAge = 60,
-        int $requestType = HttpKernelInterface::MAIN_REQUEST
+        int $requestType = HttpKernelInterface::MAIN_REQUEST,
     ): void {
         $request = Request::create('/');
         $request->attributes->add($attributes);
@@ -64,6 +64,9 @@ final class ExponentialMaxAgeListenerTest extends TestCase
         self::assertSame($expected, $response->headers->get('Cache-Control'));
     }
 
+    /**
+     * @return iterable<mixed>
+     */
     public static function responseDataProvider(): iterable
     {
         $long = 'public, s-maxage=86400';

@@ -8,8 +8,8 @@ use function array_key_first;
 use function array_keys;
 use function count;
 use function in_array;
+use function mb_substr;
 use function str_starts_with;
-use function substr;
 
 /**
  * Maps the identifiers used by Exponential Layouts to those registered in the application.
@@ -122,7 +122,7 @@ final class IdentifierMap
 
         if ($definition === null) {
             [$mappedIdentifier, $mappedViewType] = str_starts_with($identifier, self::COMPONENT_PREFIX) ?
-                [self::PLATFORM_COMPONENT_PREFIX . substr($identifier, 14), null] :
+                [self::PLATFORM_COMPONENT_PREFIX . mb_substr($identifier, 14), null] :
                 self::BLOCK_DEFINITIONS[$identifier] ?? [$identifier, null];
 
             $definition = $this->definitions->getBlockDefinition($mappedIdentifier);

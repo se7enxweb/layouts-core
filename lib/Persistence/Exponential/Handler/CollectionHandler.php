@@ -39,9 +39,9 @@ use function is_array;
 use function is_int;
 use function is_numeric;
 use function json_decode;
+use function mb_trim;
 use function preg_split;
 use function sprintf;
-use function mb_trim;
 
 use const PREG_SPLIT_NO_EMPTY;
 
@@ -515,7 +515,7 @@ final class CollectionHandler implements CollectionHandlerInterface
 
         $blockParameters = $this->gateway->loadBlockParameters([$blockId])[$blockId] ?? [];
         $parentId = (int) ($blockParameters['parent_node_id'] ?? 0);
-        $queryType = mb_trim((string) ($blockParameters['query_type'] ?? ''));
+        $queryType = mb_trim($blockParameters['query_type'] ?? '');
 
         if ($queryType === '') {
             $usesItems = $collectionRow !== null
@@ -560,7 +560,7 @@ final class CollectionHandler implements CollectionHandlerInterface
      */
     private function getSearchParameters(string $queryType, int $parentId, array $blockParameters): array
     {
-        $sort = $queryType !== 'latest' ? explode(':', (string) ($blockParameters['sort'] ?? '')) : [''];
+        $sort = $queryType !== 'latest' ? explode(':', $blockParameters['sort'] ?? '') : [''];
         $sortTypes = [
             'name' => 'content_name',
             'content_name' => 'content_name',
@@ -569,7 +569,7 @@ final class CollectionHandler implements CollectionHandlerInterface
             'priority' => 'location_priority',
         ];
 
-        $contentTypes = preg_split('/[\s,]+/', (string) ($blockParameters['class_filter'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
+        $contentTypes = preg_split('/[\s,]+/', $blockParameters['class_filter'] ?? '', -1, PREG_SPLIT_NO_EMPTY);
         $contentTypes = is_array($contentTypes) ? $contentTypes : [];
 
         return [

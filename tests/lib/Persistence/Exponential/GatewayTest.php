@@ -61,6 +61,9 @@ final class GatewayTest extends TestCase
         }
     }
 
+    /**
+     * @return iterable<mixed>
+     */
     public static function orderDataProvider(): iterable
     {
         yield [false];
@@ -115,6 +118,9 @@ final class GatewayTest extends TestCase
         self::assertSame('Changed', $this->loadLayoutName());
     }
 
+    /**
+     * @return iterable<mixed>
+     */
     public static function nextRequestDataProvider(): iterable
     {
         yield ['GET'];
@@ -147,6 +153,9 @@ final class GatewayTest extends TestCase
         self::assertSame('Changed', $this->loadLayoutName());
     }
 
+    /**
+     * @return iterable<mixed>
+     */
     public static function uncachedRequestDataProvider(): iterable
     {
         yield [null];
