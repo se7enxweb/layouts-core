@@ -24,7 +24,7 @@ final class PageLayoutResolver implements PageLayoutResolverInterface
             throw new RuntimeException(
                 sprintf(
                     '%s%s',
-                    'Base page layout not specified. To render the page with Netgen Layouts, ',
+                    'Base page layout not specified. To render the page with Exponential Platform Layouts, ',
                     'specify the base page layout with "netgen_layouts.pagelayout" semantic config.',
                 ),
             );
