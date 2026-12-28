@@ -6,6 +6,7 @@ namespace Netgen\Layouts\Persistence\Exponential;
 
 use Netgen\Layouts\API\Values\Collection\Item;
 use Netgen\Layouts\Collection\Item\VisibilityVoterInterface;
+use Netgen\Layouts\Collection\Item\VisibilityVoterResult;
 
 /**
  * Hides the items which are not visible now according to their settings in Exponential.
@@ -17,16 +18,16 @@ final class ItemVisibilityVoter implements VisibilityVoterInterface
         private PageLifetime $pageLifetime,
     ) {}
 
-    public function vote(Item $item): int
+    public function vote(Item $item): VisibilityVoterResult
     {
         $settings = $this->blockSettings->recall($item->id->toString(), $item->status);
         if ($settings === null) {
-            return self::ABSTAIN;
+            return VisibilityVoterResult::Abstain;
         }
 
         [$isVisible, $nextChange] = BlockSettings::getVisibility($settings['config']);
         $this->pageLifetime->limitUntil($nextChange);
 
-        return $isVisible ? self::ABSTAIN : self::NO;
+        return $isVisible ? VisibilityVoterResult::Abstain : VisibilityVoterResult::No;
     }
 }

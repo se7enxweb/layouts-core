@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Netgen\Bundle\LayoutsBundle\EventListener;
 
-use Netgen\Layouts\Event\CollectViewParametersEvent;
-use Netgen\Layouts\Event\LayoutsEvents;
+use Netgen\Layouts\Event\RenderViewEvent;
 use Netgen\Layouts\Locale\LocaleProviderInterface;
 use Netgen\Layouts\Persistence\Exponential\BlockSettings;
 use Netgen\Layouts\Persistence\Exponential\PageLifetime;
@@ -19,7 +18,6 @@ use Symfony\Component\HttpKernel\Event\ResponseEvent;
 
 use function array_values;
 use function in_array;
-use function sprintf;
 
 /**
  * Applies the settings of the blocks stored by Exponential to the pages of the site: hides the blocks which are not
@@ -43,16 +41,16 @@ final class ExponentialSettingsListener implements EventSubscriberInterface
     {
         return [
             // Before the listeners which load the items of the block
-            sprintf('%s.%s', LayoutsEvents::RENDER_VIEW, 'block') => ['onRenderBlock', 255],
+            RenderViewEvent::getEventName('block') => ['onRenderBlock', 255],
             RequestEvent::class => ['onKernelRequest', 255],
             // After the listener which limits the lifetime of all pages with layouts of Exponential
             ResponseEvent::class => ['onKernelResponse', -21],
         ];
     }
 
-    public function onRenderBlock(CollectViewParametersEvent $event): void
+    public function onRenderBlock(RenderViewEvent $event): void
     {
-        $view = $event->getView();
+        $view = $event->view;
         if (!$view instanceof BlockViewInterface || in_array($view->context, self::EDITOR_CONTEXTS, true)) {
             return;
         }
@@ -67,7 +65,7 @@ final class ExponentialSettingsListener implements EventSubscriberInterface
         $this->pageLifetime->limitUntil($nextChange);
 
         if (!$isVisible || !$this->isShownInLanguage($settings['locales'])) {
-            $view->setTemplate('@NetgenLayouts/block/hidden_block.html.twig');
+            $view->template = '@NetgenLayouts/block/hidden_block.html.twig';
             $event->stopPropagation();
 
             return;

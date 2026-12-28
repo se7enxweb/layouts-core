@@ -10,7 +10,6 @@ use Netgen\Layouts\Item\CmsItemInterface;
 use Netgen\Layouts\Item\CmsItemLoaderInterface;
 use Netgen\Layouts\Item\NullCmsItem;
 use Netgen\Layouts\Item\Registry\ValueTypeRegistry;
-use Netgen\Layouts\Parameters\CompoundParameterDefinition;
 use Netgen\Layouts\Parameters\ParameterDefinition;
 use Netgen\Layouts\Parameters\ParameterType;
 use Netgen\Layouts\Parameters\ParameterType\ItemLink\RemoteIdConverter;
@@ -20,10 +19,11 @@ use Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter;
 use Netgen\Layouts\Persistence\Exponential\ParameterDenormalizer;
 use Netgen\Layouts\Persistence\Exponential\ParameterNormalizer;
 use Netgen\Layouts\Persistence\Exponential\ReferenceResolver;
-use Netgen\Layouts\Utils\HtmlPurifier;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
 
 #[CoversClass(ReadOnlyStorageException::class)]
 #[CoversClass(ParameterDenormalizer::class)]
@@ -126,7 +126,7 @@ final class ParameterDenormalizerTest extends TestCase
 
     public function testValueReturnedByTheFormIsNotAChange(): void
     {
-        $definitions = $this->createDefinitions(new ParameterType\HtmlType(new HtmlPurifier()));
+        $definitions = $this->createDefinitions(new ParameterType\HtmlType(new HtmlSanitizer(new HtmlSanitizerConfig()->allowSafeElements())));
 
         self::assertFalse($this->denormalizer->isChanged($definitions, 'param', '<p>Text</p>', '<p>Text<script>x()</script>'));
         self::assertTrue($this->denormalizer->isChanged($definitions, 'param', '<p>New</p>', '<p>Text<script>x()</script>'));
@@ -171,18 +171,18 @@ final class ParameterDenormalizerTest extends TestCase
         };
     }
 
-    private function createDefinitions(ParameterTypeInterface $type): CompoundParameterDefinition
+    private function createDefinitions(ParameterTypeInterface $type): ParameterDefinition
     {
         $data = ['isRequired' => false, 'defaultValue' => null];
 
         $param = ParameterDefinition::fromArray(
-            $data + ['name' => 'param', 'type' => $type, 'options' => ['translatable' => true] + ($type instanceof ParameterType\ChoiceType ? ['multiple' => true, 'options' => []] : [])],
+            $data + ['name' => 'param', 'type' => $type, 'isTranslatable' => true, 'options' => $type instanceof ParameterType\ChoiceType ? ['multiple' => true, 'options' => []] : []],
         );
 
-        $group = CompoundParameterDefinition::fromArray(
-            $data + ['name' => 'group', 'type' => new ParameterType\Compound\BooleanType(), 'options' => ['translatable' => false], 'parameterDefinitions' => ['param' => $param]],
+        $group = ParameterDefinition::fromArray(
+            $data + ['name' => 'group', 'type' => new ParameterType\Compound\BooleanType(), 'isTranslatable' => false, 'parameterDefinitions' => ['param' => $param]],
         );
 
-        return CompoundParameterDefinition::fromArray(['parameterDefinitions' => ['group' => $group]]);
+        return ParameterDefinition::fromArray(['type' => new ParameterType\Compound\BooleanType(), 'parameterDefinitions' => ['group' => $group]]);
     }
 }

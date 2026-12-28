@@ -401,7 +401,7 @@ final class LayoutEditingTest extends CoreTestCase
 
         $zone = $this->layoutService->loadLayoutDraft($draft->id)->getZone('main');
         self::assertTrue($zone->hasLinkedZone);
-        self::assertSame('header', $zone->linkedZone !== null ? $zone->linkedZone->getIdentifier() : null);
+        self::assertSame('header', $zone->linkedZone !== null ? $zone->linkedZone->identifier : null);
 
         $this->layoutService->unlinkZone($zone);
         self::assertSame($before, $this->loadAllRows());

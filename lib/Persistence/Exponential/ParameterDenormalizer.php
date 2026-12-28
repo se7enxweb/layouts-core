@@ -106,7 +106,7 @@ final class ParameterDenormalizer
     {
         $definition = $this->parameterNormalizer->flatten($definitions)[$name] ?? null;
 
-        return $definition !== null && $definition->hasOption('translatable') && $definition->getOption('translatable') === true;
+        return $definition !== null && $definition->isTranslatable;
     }
 
     /**

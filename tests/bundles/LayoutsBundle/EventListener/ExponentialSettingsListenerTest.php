@@ -9,8 +9,8 @@ use Netgen\Bundle\LayoutsBundle\EventListener\ExponentialSettingsListener;
 use Netgen\Layouts\API\Values\Block\Block;
 use Netgen\Layouts\API\Values\Collection\Item;
 use Netgen\Layouts\API\Values\Status;
-use Netgen\Layouts\Collection\Item\VisibilityVoterInterface;
-use Netgen\Layouts\Event\CollectViewParametersEvent;
+use Netgen\Layouts\Collection\Item\VisibilityVoterResult;
+use Netgen\Layouts\Event\RenderViewEvent;
 use Netgen\Layouts\Locale\LocaleProviderInterface;
 use Netgen\Layouts\Persistence\Exponential\BlockSettings;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
@@ -79,7 +79,7 @@ final class ExponentialSettingsListenerTest extends TestCase
 
         $event = $this->renderBlock($context);
 
-        self::assertSame($isShown ? 'block.html.twig' : '@NetgenLayouts/block/hidden_block.html.twig', $event->getView()->getTemplate());
+        self::assertSame($isShown ? 'block.html.twig' : '@NetgenLayouts/block/hidden_block.html.twig', $event->view->template);
         self::assertSame(!$isShown, $event->isPropagationStopped());
 
         $lifetime === null ?
@@ -139,7 +139,7 @@ final class ExponentialSettingsListenerTest extends TestCase
 
     public function testOtherBlocksAreNotChanged(): void
     {
-        self::assertSame('block.html.twig', $this->renderBlock('default')->getView()->getTemplate());
+        self::assertSame('block.html.twig', $this->renderBlock('default')->view->template);
     }
 
     #[DataProvider('responseDataProvider')]
@@ -180,25 +180,25 @@ final class ExponentialSettingsListenerTest extends TestCase
         $voter = new ItemVisibilityVoter($this->blockSettings, $this->pageLifetime);
         $item = Item::fromArray(['id' => Uuid::fromString(self::UUID), 'status' => Status::Published]);
 
-        self::assertSame(VisibilityVoterInterface::ABSTAIN, $voter->vote($item));
+        self::assertSame(VisibilityVoterResult::Abstain, $voter->vote($item));
 
         $this->blockSettings->remember(self::UUID, PersistenceStatus::Published, ['view_type' => '', 'config' => []]);
-        self::assertSame(VisibilityVoterInterface::ABSTAIN, $voter->vote($item));
+        self::assertSame(VisibilityVoterResult::Abstain, $voter->vote($item));
 
         $this->blockSettings->remember(self::UUID, PersistenceStatus::Published, ['view_type' => '', 'config' => ['visibility' => ['visibility_status' => 'hidden']]]);
-        self::assertSame(VisibilityVoterInterface::NO, $voter->vote($item));
+        self::assertSame(VisibilityVoterResult::No, $voter->vote($item));
 
         $this->blockSettings->reset();
-        self::assertSame(VisibilityVoterInterface::ABSTAIN, $voter->vote($item));
+        self::assertSame(VisibilityVoterResult::Abstain, $voter->vote($item));
     }
 
-    private function renderBlock(string $context): CollectViewParametersEvent
+    private function renderBlock(string $context): RenderViewEvent
     {
         $view = new BlockView(Block::fromArray(['id' => Uuid::fromString(self::UUID), 'status' => Status::Published]));
-        $view->setContext($context);
-        $view->setTemplate('block.html.twig');
+        $view->context = $context;
+        $view->template = 'block.html.twig';
 
-        $event = new CollectViewParametersEvent($view);
+        $event = new RenderViewEvent($view);
         $this->listener->onRenderBlock($event);
 
         return $event;
