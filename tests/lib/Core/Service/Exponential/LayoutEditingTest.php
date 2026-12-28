@@ -569,8 +569,9 @@ final class LayoutEditingTest extends CoreTestCase
             $content['explayouts_block_parameter'][$paths[(int) $row['block_id']]][(string) $row['name']] = $row['value'];
         }
 
-        foreach (array_keys($content['explayouts_block_parameter'] ?? []) as $path) {
-            ksort($content['explayouts_block_parameter'][$path]);
+        foreach ($content['explayouts_block_parameter'] ?? [] as $path => $parameters) {
+            ksort($parameters);
+            $content['explayouts_block_parameter'][$path] = $parameters;
         }
 
         foreach ($layoutRows['explayouts_block_parameter_translation'] as $row) {
