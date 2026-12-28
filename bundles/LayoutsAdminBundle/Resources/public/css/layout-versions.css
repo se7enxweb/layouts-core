@@ -17,7 +17,7 @@
 }
 
 .nl-versions-table td {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .nl-versions-actions {
