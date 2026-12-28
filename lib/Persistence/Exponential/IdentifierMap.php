@@ -1,0 +1,208 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Netgen\Layouts\Persistence\Exponential;
+
+use function array_key_first;
+use function array_keys;
+use function count;
+use function in_array;
+use function str_starts_with;
+use function substr;
+
+/**
+ * Maps the identifiers used by Exponential Layouts to those registered in the application.
+ *
+ * An identifier which is registered in the application is never changed. An identifier which has no counterpart is
+ * kept too, so the entity is shown with the "null" definition of its kind: such block renders nothing, such query
+ * has no items and the rest of the page is shown as usual.
+ *
+ * @internal
+ */
+final class IdentifierMap
+{
+    private const string COMPONENT_PREFIX = 'exp_component_';
+
+    private const string PLATFORM_COMPONENT_PREFIX = 'ibexa_component_';
+
+    /**
+     * Identifier of the block definition, together with the view type which replaces a separate definition.
+     */
+    private const array BLOCK_DEFINITIONS = [
+        'tpl_block' => ['twig_block', null],
+        'html' => ['html_snippet', null],
+        'video' => ['external_video', null],
+        'slider' => ['gallery', 'slider'],
+        'thumb_gallery' => ['gallery', 'thumb_gallery'],
+        'grid_gallery' => ['gallery', 'grid_gallery'],
+        'sushi_bar' => ['gallery', 'sushi_bar'],
+        'list_zigzag' => ['list', 'list_zigzag'],
+        'list_accordion' => ['list', 'list_accordion'],
+        // A list in an application which does not have the view type
+        'product_highlight' => ['list', 'product_highlight'],
+        'exp_content_field' => ['ibexa_content_field', null],
+    ];
+
+    private const array QUERY_TYPES = [
+        'exponential_content_search' => 'ibexa_content_search',
+        'exp_content_relation_list' => 'ibexa_content_relation_list',
+        'exp_content_reverse_relation_list' => 'ibexa_content_reverse_relation_list',
+        'exp_content_tags' => 'ibexa_content_tags',
+    ];
+
+    /**
+     * Possible target types, the first one which is registered is used.
+     */
+    private const array TARGET_TYPES = [
+        'node' => ['ibexa_location'],
+        'subtree' => ['ibexa_subtree'],
+        'path' => ['ibexa_semantic_path_info', 'path_info'],
+        'path_prefix' => ['ibexa_semantic_path_info_prefix', 'path_info_prefix'],
+        'path_info_prefix' => ['ibexa_semantic_path_info_prefix', 'path_info_prefix'],
+        'path_regex' => ['ibexa_semantic_path_info', 'path_info'],
+    ];
+
+    private const array CONDITION_TYPES = [
+        'siteaccess' => 'ibexa_site_access',
+        'class' => 'ibexa_content_type',
+        'content_type' => 'ibexa_content_type',
+        'ibexa_content_type' => 'ibexa_content_type',
+        'query_parameter' => 'query_parameter',
+        'route_parameter' => 'route_parameter',
+        'time' => 'time',
+    ];
+
+    /**
+     * The layout type which shows the layouts whose type is not registered, and its zones for the zones which do
+     * not go to the default one.
+     */
+    private const string FALLBACK_LAYOUT_TYPE = 'layout_2';
+
+    private const string FALLBACK_ZONE = 'main';
+
+    private const array FALLBACK_ZONES = [
+        'header' => 'header',
+        'top' => 'post_header',
+        'hero' => 'post_header',
+        'post_header' => 'post_header',
+        'bottom' => 'pre_footer',
+        'pre_footer' => 'pre_footer',
+        'footer' => 'footer',
+    ];
+
+    public function __construct(
+        private Definitions $definitions,
+    ) {}
+
+    public function getLayoutType(string $layoutType): string
+    {
+        return $this->usesFallbackLayoutType($layoutType) ? self::FALLBACK_LAYOUT_TYPE : $layoutType;
+    }
+
+    /**
+     * Returns the identifier of the zone of the platform layout type in which the zone of provided layout
+     * type is shown.
+     */
+    public function getZone(string $layoutType, string $zoneIdentifier): string
+    {
+        return $this->usesFallbackLayoutType($layoutType) ?
+            self::FALLBACK_ZONES[$zoneIdentifier] ?? self::FALLBACK_ZONE :
+            $zoneIdentifier;
+    }
+
+    /**
+     * Returns the identifiers of the block definition, the view type and the item view type.
+     *
+     * @return array{string, string, string}
+     */
+    public function getBlockDefinition(string $identifier, string $viewType, string $itemViewType): array
+    {
+        $definition = $this->definitions->getBlockDefinition($identifier);
+
+        if ($definition === null) {
+            [$mappedIdentifier, $mappedViewType] = str_starts_with($identifier, self::COMPONENT_PREFIX) ?
+                [self::PLATFORM_COMPONENT_PREFIX . substr($identifier, 14), null] :
+                self::BLOCK_DEFINITIONS[$identifier] ?? [$identifier, null];
+
+            $definition = $this->definitions->getBlockDefinition($mappedIdentifier);
+            if ($definition === null) {
+                return [$identifier, $viewType, $itemViewType];
+            }
+
+            $identifier = $mappedIdentifier;
+            $viewType = $mappedViewType ?? $viewType;
+        }
+
+        // Some definitions only know their view types when they have the block. Nothing is changed for them.
+        $viewTypes = $definition->viewTypes;
+        if (count($viewTypes) === 0) {
+            return [$identifier, $viewType, $itemViewType !== '' ? $itemViewType : 'standard'];
+        }
+
+        if (!$definition->hasViewType($viewType)) {
+            $viewType = (string) array_key_first($viewTypes);
+        }
+
+        $itemViewTypes = array_keys($definition->getViewType($viewType)->itemViewTypes);
+        if (count($itemViewTypes) > 0 && !in_array($itemViewType, $itemViewTypes, true)) {
+            $itemViewType = in_array('standard', $itemViewTypes, true) ? 'standard' : (string) $itemViewTypes[0];
+        }
+
+        return [$identifier, $viewType, $itemViewType];
+    }
+
+    public function getQueryType(string $type): string
+    {
+        $mappedType = self::QUERY_TYPES[$type] ?? $type;
+
+        return $this->definitions->getQueryType($type) === null && $this->definitions->getQueryType($mappedType) !== null ?
+            $mappedType :
+            $type;
+    }
+
+    public function getTargetType(string $type): string
+    {
+        foreach (self::TARGET_TYPES[$type] ?? [] as $mappedType) {
+            if ($this->definitions->hasTargetType($mappedType)) {
+                return $mappedType;
+            }
+        }
+
+        // Exponential has its own meaning of the types which are not in the map (e.g. "route")
+        return 'exponential_' . $type;
+    }
+
+    /**
+     * Returns the types used by Exponential for the provided target type.
+     *
+     * @return string[]
+     */
+    public function getExponentialTargetTypes(string $targetType): array
+    {
+        $types = [];
+        foreach (array_keys(self::TARGET_TYPES) as $type) {
+            if ($this->getTargetType($type) === $targetType) {
+                $types[] = $type;
+            }
+        }
+
+        return $types;
+    }
+
+    /**
+     * Returns null if the condition cannot be evaluated in the application.
+     */
+    public function getConditionType(string $type): ?string
+    {
+        $mappedType = self::CONDITION_TYPES[$type] ?? null;
+
+        return $mappedType !== null && $this->definitions->hasConditionType($mappedType) ? $mappedType : null;
+    }
+
+    private function usesFallbackLayoutType(string $layoutType): bool
+    {
+        return $this->definitions->getLayoutType($layoutType) === null
+            && $this->definitions->getLayoutType(self::FALLBACK_LAYOUT_TYPE) !== null;
+    }
+}

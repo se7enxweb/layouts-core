@@ -4,6 +4,44 @@ This repository is the core/kernel of Exponential Platform Layouts. It is not to
 as a standalone package. Instead, read the [installation instructions](https://docs.netgen.io/projects/layouts/en/latest/getting_started/install_existing_project.html)
 on how to install the complete Exponential Platform Layouts to your Symfony based app.
 
+## Layouts made in Exponential
+
+On a site which shares its database with Exponential, the layouts, blocks, collections and mappings made
+in Exponential Layouts are read directly from its own tables (`explayouts_*`). Nothing is copied, so a change
+made in Exponential is there on the next request which is not served from a cache.
+
+The tables are selected with the `storage` option:
+
+```yaml
+netgen_layouts:
+    storage: auto
+```
+
+* `auto` (default): `nglayouts_*` tables are used if they hold a layout. If they do not, or if they do not
+  exist, `explayouts_*` tables are used if they hold a layout made for the site.
+* `exponential`: always use `explayouts_*` tables.
+* `platform`: always use `nglayouts_*` tables.
+
+A change made in Exponential does not purge the HTTP cache in front of the platform by default. The pages whose layout is read
+from `explayouts_*` tables are therefore kept in shared caches for at most a minute. The limit is in seconds, and
+`null` turns it off:
+
+```yaml
+netgen_layouts:
+    http_cache:
+        exponential_max_age: 60
+```
+
+Exponential can purge these pages at once with its extension `exp_proxy_purge` (`[PlatformSettings] LayoutTags` in
+`exp_proxy_purge.ini`). The limit can then be raised or turned off. Exponential purges the same tags as a change made
+here (`ngl-layout-<uuid>` and `ngl-origin-layout-<uuid>`), and `ngl-rules` when its mappings change: every page whose
+layout is selected with the mappings made in Exponential has this tag, also if no layout was found for it.
+
+These layouts are read-only here for now. Every attempt to change one ends with
+`Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException`; edit them in Exponential. Blocks, query types
+and layout types which the application does not define do not break the page: such a block renders nothing, such
+a query finds nothing, and such a layout is shown with the `layout_2` layout type.
+
 ## For developers
 
 If you intend to develop Exponential Platform Layouts, fix a bug, send a pull request and so
