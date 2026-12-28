@@ -42,10 +42,13 @@ final class LayoutWriter
 
     private Gateway $gateway;
 
-    public function __construct(Connection $connection, Gateway $gateway)
+    private ChangeNotifier $changeNotifier;
+
+    public function __construct(Connection $connection, Gateway $gateway, ?ChangeNotifier $changeNotifier = null)
     {
         $this->connection = $connection;
         $this->gateway = $gateway;
+        $this->changeNotifier = $changeNotifier ?? new ChangeNotifier($connection, $gateway);
     }
 
     /**
@@ -79,6 +82,7 @@ final class LayoutWriter
             function () use ($draftRow, $publishedRow): void {
                 $this->lockLayout((int) ($publishedRow ?? $draftRow)['id']);
                 $this->refuseWaitingRules((string) $draftRow['identifier']);
+                $this->changeNotifier->layoutPublished((string) $draftRow['identifier']);
                 [$zoneRows, $blockRows] = $this->loadContent($draftRow);
 
                 if ($publishedRow === null) {
@@ -206,15 +210,25 @@ final class LayoutWriter
     }
 
     /**
-     * Exponential activates the rules which wait for the layout when it publishes the layout, after it checks the other
-     * rules of the page.
+     * Exponential activates the rules which wait for the layout after it checks the other rules of the page. It does
+     * so for a layout which is published here too, if its version looks for such layouts.
      */
     private function refuseWaitingRules(string $identifier): void
     {
+        $isRead = $this->changeNotifier->isRead();
+        if ($isRead && $this->changeNotifier->isUpToDate()) {
+            return;
+        }
+
         foreach ($this->gateway->loadRules() as $ruleRow) {
             if ((int) $ruleRow['enabled'] === 0 && (string) ($ruleRow['activate_with_layout'] ?? '') === $identifier) {
                 throw ReadOnlyStorageException::cannotStore(
-                    sprintf('mapping %d is waiting for this layout and is activated only when the layout is published in Exponential', $ruleRow['id']),
+                    sprintf(
+                        $isRead ?
+                            'mapping %d is waiting for this layout, but Exponential did not react to the last published layout yet. It does so with the next request which it serves' :
+                            'mapping %d is waiting for this layout and is activated only when the layout is published in Exponential. A newer version of its extension "explayouts" activates it from here too',
+                        $ruleRow['id'],
+                    ),
                 );
             }
         }

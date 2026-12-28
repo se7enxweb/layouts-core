@@ -491,6 +491,28 @@ final class Gateway
     }
 
     /**
+     * Returns if the site data of Exponential has an entry with the provided name.
+     */
+    public function hasSiteData(string $name): bool
+    {
+        return count($this->fetchFromOptionalTable('ezsite_data', 'SELECT name FROM ezsite_data WHERE name = ?', [$name])) > 0;
+    }
+
+    /**
+     * Returns if Exponential has an action left to do which was created before the provided time.
+     */
+    public function hasPendingAction(string $action, int $before): bool
+    {
+        return count(
+            $this->fetchFromOptionalTable(
+                'ezpending_actions',
+                'SELECT id FROM ezpending_actions WHERE action = ? AND created < ?',
+                [$action, $before],
+            ),
+        ) > 0;
+    }
+
+    /**
      * Returns the location ID with the provided remote ID.
      */
     public function loadLocationIdByRemoteId(string $remoteId): ?int

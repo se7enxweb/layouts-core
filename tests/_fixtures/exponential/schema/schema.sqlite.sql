@@ -146,3 +146,19 @@ CREATE TABLE "ezcontentobject_tree" (
   "contentobject_id" integer NOT NULL DEFAULT 0,
   "remote_id" text(255) NOT NULL DEFAULT ''
 );
+
+DROP TABLE IF EXISTS "ezsite_data";
+
+CREATE TABLE "ezsite_data" (
+  "name" text(60) NOT NULL PRIMARY KEY,
+  "value" text NOT NULL
+);
+
+DROP TABLE IF EXISTS "ezpending_actions";
+
+CREATE TABLE "ezpending_actions" (
+  "id" integer NOT NULL PRIMARY KEY AUTOINCREMENT,
+  "action" text(64) NOT NULL DEFAULT '',
+  "created" integer DEFAULT NULL,
+  "param" text
+);

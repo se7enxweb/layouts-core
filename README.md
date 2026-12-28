@@ -52,9 +52,26 @@ interface shows the reason.
 The administration shows what is not available: such buttons are hidden or gray, and explain why.
 
 Exponential does not keep a previous version of a published layout, so there is nothing to restore after publishing.
-Publishing here does not start the publish events of Exponential. A layout for which a mapping is waiting in
-Exponential can therefore be published only there, and pages which Exponential itself has in its cache change when
-that cache expires or is cleared.
+
+Exponential shows a layout which is published here within about two seconds, on each of its servers. One of them also
+activates the mappings which wait for the layout and starts the publish events. This needs a version of the extension
+`explayouts` which looks for such changes (`[ServerSyncSettings]` in `explayouts.ini`). With an older version, a layout
+for which a mapping is waiting can be published only in Exponential, and pages which Exponential has in its cache
+change when that cache expires or is cleared.
+
+Servers of Exponential look for changes when a page is requested from them. If they have few visitors, they can be
+called right after a layout is published. List one address for each server:
+
+```yaml
+netgen_layouts:
+    exponential_change_check_urls:
+        - 'https://www.example.com/explayouts/check_changes'
+```
+
+The address does not need a login, and the layout is published even if a server does not answer: this is written to the
+log. The documentation of the extension describes the settings of both sides in
+[English](https://github.com/se7enxweb/explayouts/blob/main/doc/several-servers.md) and
+[German](https://github.com/se7enxweb/explayouts/blob/main/doc/several-servers.de.md).
 
 Blocks, query types and layout types which the application does not define do not break the page: such a block
 renders nothing, such a query finds nothing, and such a layout is shown with the `layout_2` layout type.
