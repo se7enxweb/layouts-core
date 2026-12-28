@@ -44,7 +44,9 @@ final class IdentifierMapTest extends TestCase
         $viewTypes = ['list' => ['standard', 'card'], 'product_highlight' => ['product_card', 'card']];
 
         yield 'view type of the application' => [$viewTypes, 'product_card', ['list', 'product_highlight', 'product_card']];
+
         yield 'other item view type' => [$viewTypes, 'card', ['list', 'product_highlight', 'card']];
+
         yield 'application without the view type' => [['list' => ['standard']], 'product_card', ['list', 'list', 'standard']];
     }
 }
