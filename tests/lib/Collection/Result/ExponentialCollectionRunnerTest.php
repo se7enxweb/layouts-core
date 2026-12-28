@@ -87,10 +87,10 @@ final class ExponentialCollectionRunnerTest extends TestCase
 
         self::assertSame([0, 1, 2, 3], array_map(static fn (Result $result): int => $result->position, $results));
         self::assertInstanceOf(ManualItem::class, $results[3]->getItem());
-        self::assertNull($results[0]->getSubItem());
+        self::assertNull($results[0]->subItem);
 
         // The result which takes the place of a picked item names the item, as for other collections
-        self::assertInstanceOf(ManualItem::class, $results[1]->getSubItem());
+        self::assertInstanceOf(ManualItem::class, $results[1]->subItem);
     }
 
     public function testLongListsAreLeftToTheOtherRunner(): void

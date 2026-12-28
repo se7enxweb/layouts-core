@@ -11,6 +11,8 @@ use Netgen\Bundle\LayoutsBundle\DependencyInjection\NetgenLayoutsExtension;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\Config\Definition\Processor;
 
 #[CoversClass(Configuration::class)]
 #[CoversClass(ExponentialChangeCheckUrlsNode::class)]
@@ -33,7 +35,10 @@ final class ExponentialChangeCheckUrlsNodeTest extends TestCase
 
     public function testEmptyAddressIsRefused(): void
     {
-        $this->assertConfigurationIsInvalid([[self::KEY => ['']]], '/' . self::KEY . '/', true);
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageMatches('/' . self::KEY . '/');
+
+        new Processor()->processConfiguration($this->getConfiguration(), [[self::KEY => ['']]]);
     }
 
     protected function getConfiguration(): ConfigurationInterface

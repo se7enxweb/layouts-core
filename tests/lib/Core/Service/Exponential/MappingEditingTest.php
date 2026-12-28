@@ -477,7 +477,7 @@ final class MappingEditingTest extends CoreTestCase
         $this->assertRefused(fn () => $this->layoutResolverService->updateRule($draft, $struct), 'do not have a description');
 
         $struct = $this->layoutResolverService->newRuleCreateStruct();
-        $struct->uuid = Uuid::uuid4();
+        $struct->uuid = Uuid::v4();
         $this->assertRefused(fn () => $this->layoutResolverService->createRule($struct, $this->loadGroup()), 'gets its ID from Exponential');
 
         if ($this->databaseServer !== 'sqlite') {

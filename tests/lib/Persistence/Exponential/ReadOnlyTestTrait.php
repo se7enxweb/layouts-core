@@ -7,6 +7,7 @@ namespace Netgen\Layouts\Tests\Persistence\Exponential;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 use Netgen\Layouts\Persistence\Values\LayoutResolver\Condition;
 use Netgen\Layouts\Persistence\Values\LayoutResolver\RuleCondition;
+use Netgen\Layouts\Persistence\Values\Status;
 use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionObject;
@@ -55,6 +56,10 @@ trait ReadOnlyTestTrait
 
         if ($type->isBuiltin()) {
             return ['int' => 1, 'string' => '', 'bool' => false, 'array' => []][$type->getName()] ?? null;
+        }
+
+        if ($type->getName() === Status::class) {
+            return Status::Draft;
         }
 
         $className = $type->getName() === Condition::class ? RuleCondition::class : $type->getName();
