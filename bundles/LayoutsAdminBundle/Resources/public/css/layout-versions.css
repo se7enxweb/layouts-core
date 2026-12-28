@@ -14,6 +14,9 @@
 .nl-versions-table td {
   padding: .75em;
   border-bottom: 1px solid currentcolor;
+}
+
+.nl-versions-table td {
   overflow-wrap: anywhere;
 }
 
