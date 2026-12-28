@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Tests\Persistence\Exponential;
 
+use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 use Netgen\Layouts\Persistence\Exponential\RuleMatcher;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -88,5 +89,87 @@ final class RuleMatcherTest extends TestCase
         self::assertNull($matcher->normalizeConditionValue('time', 'x'));
         self::assertNull($matcher->normalizeConditionValue('time', '{"from":{"year":2026,"month":13,"day":1}}')['from']);
         self::assertSame('editor', $matcher->normalizeConditionValue('user_role', 'editor'));
+    }
+
+    #[DataProvider('denormalizeTargetValueDataProvider')]
+    public function testDenormalizeTargetValue(string $type, mixed $value, ?string $expectedValue): void
+    {
+        if ($expectedValue === null) {
+            $this->expectException(ReadOnlyStorageException::class);
+        }
+
+        self::assertSame($expectedValue, (new RuleMatcher())->denormalizeTargetValue($type, $value));
+    }
+
+    /**
+     * @return iterable<mixed>
+     */
+    public static function denormalizeTargetValueDataProvider(): iterable
+    {
+        yield ['node', 97, '97'];
+
+        yield ['subtree', '97', '97'];
+
+        yield ['node', 'x', null];
+
+        yield ['node', null, null];
+
+        yield ['path', '/', 'home'];
+
+        yield ['path', '/recipes/pasta', 'recipes/pasta'];
+
+        yield ['path', 'recipes', 'recipes'];
+
+        yield ['path', '/home', null];
+
+        yield ['path', ' ', null];
+
+        yield ['path_prefix', '/recipes', 'recipes'];
+
+        yield ['path_prefix', '/', null];
+
+        yield ['path_info_prefix', '/', '/'];
+
+        yield ['path_info_prefix', '/recipes', '/recipes'];
+
+        yield ['path_info_prefix', '/home', null];
+
+        yield ['path_regex', '^recipes/[0-9]+$', '^recipes/[0-9]+$'];
+
+        yield ['path_regex', '^(recipes', null];
+
+        yield ['route', 'content/search', null];
+    }
+
+    #[DataProvider('denormalizeConditionValueDataProvider')]
+    public function testDenormalizeConditionValue(string $type, mixed $value, ?string $expectedValue): void
+    {
+        if ($expectedValue === null) {
+            $this->expectException(ReadOnlyStorageException::class);
+        }
+
+        self::assertSame($expectedValue, (new RuleMatcher())->denormalizeConditionValue($type, $value));
+    }
+
+    /**
+     * @return iterable<mixed>
+     */
+    public static function denormalizeConditionValueDataProvider(): iterable
+    {
+        yield ['siteaccess', ['site', 'ger'], '["site","ger"]'];
+
+        yield ['class', [], null];
+
+        yield ['query_parameter', ['parameter_name' => ' a ', 'parameter_values' => [1, ' ü/ ']], '{"parameter_name":"a","parameter_values":["1","ü/"]}'];
+
+        yield ['route_parameter', ['parameter_name' => ''], null];
+
+        yield ['time', ['from' => null, 'to' => ['datetime' => '2026-01-02 03:04', 'timezone' => 'UTC']], '{"from":null,"to":"2026-01-02 03:04:00 UTC"}'];
+
+        yield ['time', ['from' => null, 'to' => null], null];
+
+        yield ['time', ['from' => ['datetime' => 'no time', 'timezone' => 'UTC']], null];
+
+        yield ['user_role', 'editor', null];
     }
 }

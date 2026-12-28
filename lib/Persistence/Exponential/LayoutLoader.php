@@ -12,6 +12,7 @@ use function array_map;
 use function array_unique;
 use function array_values;
 use function is_int;
+use function mb_trim;
 use function sort;
 
 /**
@@ -35,13 +36,17 @@ final class LayoutLoader
         return match ($status) {
             Status::Draft => Gateway::STATUS_DRAFT,
             Status::Published => Gateway::STATUS_PUBLISHED,
-            Status::Archived => null,
+            Status::Archived => Gateway::STATUS_ARCHIVED,
         };
     }
 
     public static function getPlatformStatus(int $status): Status
     {
-        return $status === Gateway::STATUS_PUBLISHED ? Status::Published : Status::Draft;
+        return match ($status) {
+            Gateway::STATUS_PUBLISHED => Status::Published,
+            Gateway::STATUS_ARCHIVED => Status::Archived,
+            default => Status::Draft,
+        };
     }
 
     /**
@@ -54,6 +59,13 @@ final class LayoutLoader
         $exponentialStatus = self::getExponentialStatus($status);
         if ($exponentialStatus === null) {
             return null;
+        }
+
+        if ($exponentialStatus === Gateway::STATUS_ARCHIVED && !(is_int($layoutId) && LayoutVersionRows::isVersionRowId($layoutId))) {
+            // Only the versions of a published layout can be restored
+            $publishedRow = $this->loadLayoutData($layoutId, Status::Published);
+
+            return $publishedRow !== null ? $this->gateway->loadArchivedLayout($publishedRow) : null;
         }
 
         if (is_int($layoutId)) {
@@ -95,6 +107,13 @@ final class LayoutLoader
             array_map(static fn (array $row): int => (int) $row['id'], $rows),
         );
 
+        // Blocks of a draft can be translated to any language of the site, the languages do not belong to the layout
+        foreach ($rows as $row) {
+            if ((int) $row['status'] === Gateway::STATUS_DRAFT && $this->gateway->hasBlockTranslations()) {
+                $languages[(int) $row['id']] = [...$languages[(int) $row['id']] ?? [], ...$this->gateway->loadLanguageCodes()];
+            }
+        }
+
         return array_values(
             array_map(
                 function (array $row) use ($languages): Layout {
@@ -114,7 +133,7 @@ final class LayoutLoader
                             'uuid' => UuidFactory::createForLayout((string) $row['identifier']),
                             'type' => $this->identifierMap->getLayoutType((string) $row['layout_type']),
                             'name' => (string) $row['name'],
-                            'description' => '',
+                            'description' => mb_trim((string) ($row['description'] ?? '')),
                             'created' => (int) $row['created'],
                             'modified' => (int) $row['modified'],
                             'status' => self::getPlatformStatus((int) $row['status']),

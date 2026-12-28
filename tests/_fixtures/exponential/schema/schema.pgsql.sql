@@ -1,7 +1,7 @@
 DROP TABLE IF EXISTS "explayouts_layout";
 
 CREATE TABLE "explayouts_layout" (
-  "id" integer NOT NULL PRIMARY KEY,
+  "id" serial PRIMARY KEY,
   "identifier" character varying(255) NOT NULL DEFAULT '',
   "name" character varying(255) NOT NULL DEFAULT '',
   "layout_type" character varying(255) NOT NULL DEFAULT '',
@@ -15,19 +15,19 @@ CREATE TABLE "explayouts_layout" (
 DROP TABLE IF EXISTS "explayouts_zone";
 
 CREATE TABLE "explayouts_zone" (
-  "id" integer NOT NULL PRIMARY KEY,
+  "id" serial PRIMARY KEY,
   "layout_id" integer NOT NULL DEFAULT 0,
   "identifier" character varying(255) NOT NULL DEFAULT '',
   "position" integer NOT NULL DEFAULT 0,
   "status" integer NOT NULL DEFAULT 1,
-  "linked_layout_id" integer NOT NULL DEFAULT 0,
-  "linked_zone_identifier" character varying(255) NOT NULL DEFAULT ''
+  "linked_layout_id" integer DEFAULT NULL,
+  "linked_zone_identifier" character varying(255) DEFAULT NULL
 );
 
 DROP TABLE IF EXISTS "explayouts_block";
 
 CREATE TABLE "explayouts_block" (
-  "id" integer NOT NULL PRIMARY KEY,
+  "id" serial PRIMARY KEY,
   "uuid" character varying(255) NOT NULL DEFAULT '',
   "layout_id" integer NOT NULL DEFAULT 0,
   "zone_id" integer NOT NULL DEFAULT 0,
@@ -44,7 +44,7 @@ CREATE TABLE "explayouts_block" (
 DROP TABLE IF EXISTS "explayouts_block_parameter";
 
 CREATE TABLE "explayouts_block_parameter" (
-  "id" integer NOT NULL PRIMARY KEY,
+  "id" serial PRIMARY KEY,
   "block_id" integer NOT NULL DEFAULT 0,
   "name" character varying(255) NOT NULL DEFAULT '',
   "value" text
@@ -53,17 +53,20 @@ CREATE TABLE "explayouts_block_parameter" (
 DROP TABLE IF EXISTS "explayouts_block_parameter_translation";
 
 CREATE TABLE "explayouts_block_parameter_translation" (
-  "id" integer NOT NULL PRIMARY KEY,
+  "id" serial PRIMARY KEY,
   "block_id" integer NOT NULL DEFAULT 0,
   "name" character varying(255) NOT NULL DEFAULT '',
   "language_code" character varying(255) NOT NULL DEFAULT '',
-  "value" text
+  "value" text,
+  "source_hash" character varying(40) NOT NULL DEFAULT '',
+  "outdated" integer NOT NULL DEFAULT 0,
+  "modified" integer NOT NULL DEFAULT 0
 );
 
 DROP TABLE IF EXISTS "explayouts_collection";
 
 CREATE TABLE "explayouts_collection" (
-  "id" integer NOT NULL PRIMARY KEY,
+  "id" serial PRIMARY KEY,
   "block_id" integer NOT NULL DEFAULT 0,
   "collection_type" character varying(255) NOT NULL DEFAULT '',
   "offset_value" integer NOT NULL DEFAULT 0,
@@ -74,7 +77,7 @@ CREATE TABLE "explayouts_collection" (
 DROP TABLE IF EXISTS "explayouts_collection_item";
 
 CREATE TABLE "explayouts_collection_item" (
-  "id" integer NOT NULL PRIMARY KEY,
+  "id" serial PRIMARY KEY,
   "collection_id" integer NOT NULL DEFAULT 0,
   "position" integer NOT NULL DEFAULT 0,
   "item_type" character varying(255) NOT NULL DEFAULT '',
@@ -85,7 +88,7 @@ CREATE TABLE "explayouts_collection_item" (
 DROP TABLE IF EXISTS "explayouts_collection_query";
 
 CREATE TABLE "explayouts_collection_query" (
-  "id" integer NOT NULL PRIMARY KEY,
+  "id" serial PRIMARY KEY,
   "collection_id" integer NOT NULL DEFAULT 0,
   "query_type" character varying(255) NOT NULL DEFAULT '',
   "parameters" text
@@ -94,7 +97,7 @@ CREATE TABLE "explayouts_collection_query" (
 DROP TABLE IF EXISTS "explayouts_rule";
 
 CREATE TABLE "explayouts_rule" (
-  "id" integer NOT NULL PRIMARY KEY,
+  "id" serial PRIMARY KEY,
   "layout_id" integer NOT NULL DEFAULT 0,
   "priority" integer NOT NULL DEFAULT 0,
   "enabled" integer NOT NULL DEFAULT 1,
@@ -104,7 +107,7 @@ CREATE TABLE "explayouts_rule" (
 DROP TABLE IF EXISTS "explayouts_rule_target";
 
 CREATE TABLE "explayouts_rule_target" (
-  "id" integer NOT NULL PRIMARY KEY,
+  "id" serial PRIMARY KEY,
   "rule_id" integer NOT NULL DEFAULT 0,
   "target_type" character varying(255) NOT NULL DEFAULT '',
   "target_value" character varying(255) NOT NULL DEFAULT ''
@@ -113,7 +116,7 @@ CREATE TABLE "explayouts_rule_target" (
 DROP TABLE IF EXISTS "explayouts_rule_condition";
 
 CREATE TABLE "explayouts_rule_condition" (
-  "id" integer NOT NULL PRIMARY KEY,
+  "id" serial PRIMARY KEY,
   "rule_id" integer NOT NULL DEFAULT 0,
   "condition_type" character varying(255) NOT NULL DEFAULT '',
   "condition_value" text
@@ -142,4 +145,20 @@ CREATE TABLE "ezcontentobject_tree" (
   "main_node_id" integer NOT NULL DEFAULT 0,
   "contentobject_id" integer NOT NULL DEFAULT 0,
   "remote_id" character varying(255) NOT NULL DEFAULT ''
+);
+
+DROP TABLE IF EXISTS "ezsite_data";
+
+CREATE TABLE "ezsite_data" (
+  "name" character varying(60) NOT NULL PRIMARY KEY,
+  "value" text NOT NULL
+);
+
+DROP TABLE IF EXISTS "ezpending_actions";
+
+CREATE TABLE "ezpending_actions" (
+  "id" serial NOT NULL PRIMARY KEY,
+  "action" character varying(64) NOT NULL DEFAULT '',
+  "created" integer DEFAULT NULL,
+  "param" text
 );

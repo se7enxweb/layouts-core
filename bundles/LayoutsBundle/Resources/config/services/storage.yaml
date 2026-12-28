@@ -28,6 +28,13 @@ services:
         tags:
             - { name: kernel.reset, method: reset }
 
+    netgen_layouts.persistence.storage_capabilities:
+        class: Netgen\Layouts\Persistence\Storage\StorageCapabilities
+        arguments:
+            - "@netgen_layouts.persistence.storage_selector"
+            - "@netgen_layouts.persistence.exponential.gateway"
+            - "@netgen_layouts.persistence.exponential.identifier_map"
+
     netgen_layouts.persistence.auto.layout.handler:
         class: Netgen\Layouts\Persistence\Storage\LayoutHandler
         arguments:
@@ -56,7 +63,7 @@ services:
             - "@netgen_layouts.persistence.exponential.layout_resolver.handler"
             - "@netgen_layouts.persistence.storage_selector"
 
-    # Tables of Exponential Layouts, which are only read
+    # Tables of Exponential Layouts
 
     netgen_layouts.persistence.exponential.layout_type_filter:
         class: Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter
@@ -122,8 +129,83 @@ services:
             - "@netgen_layouts.persistence.exponential.identifier_map"
             - "@netgen_layouts.persistence.exponential.locale_mapper"
 
+    netgen_layouts.persistence.exponential.layout_writer:
+        class: Netgen\Layouts\Persistence\Exponential\LayoutWriter
+        arguments:
+            - "@database_connection"
+            - "@netgen_layouts.persistence.exponential.gateway"
+            - "@netgen_layouts.persistence.exponential.change_notifier"
+            - "@netgen_layouts.persistence.exponential.layout_versions"
+            - "@netgen_layouts.persistence.exponential.row_inserter"
+
+    # To be replaced for databases which return the ID of a new row in another way
+    netgen_layouts.persistence.exponential.row_inserter:
+        class: Netgen\Layouts\Persistence\Exponential\RowInserter
+        arguments:
+            - "@database_connection"
+
+    netgen_layouts.persistence.exponential.layout_versions:
+        class: Netgen\Layouts\Persistence\Exponential\LayoutVersions
+        arguments:
+            - "@database_connection"
+            - "@netgen_layouts.persistence.exponential.gateway"
+            - "@?logger"
+
+    netgen_layouts.persistence.exponential.layout_history:
+        class: Netgen\Layouts\Persistence\Exponential\LayoutHistory
+        arguments:
+            - "@netgen_layouts.persistence.storage_selector"
+            - "@netgen_layouts.persistence.exponential.layout_loader"
+            - "@netgen_layouts.persistence.exponential.gateway"
+
+    netgen_layouts.persistence.exponential.block_settings:
+        class: Netgen\Layouts\Persistence\Exponential\BlockSettings
+        arguments:
+            - "@netgen_layouts.persistence.exponential.gateway"
+        tags:
+            - { name: kernel.reset, method: reset }
+
+    netgen_layouts.persistence.exponential.page_lifetime:
+        class: Netgen\Layouts\Persistence\Exponential\PageLifetime
+        tags:
+            - { name: kernel.reset, method: reset }
+
+    netgen_layouts.persistence.exponential.item_visibility_voter:
+        class: Netgen\Layouts\Persistence\Exponential\ItemVisibilityVoter
+        arguments:
+            - "@netgen_layouts.persistence.exponential.block_settings"
+            - "@netgen_layouts.persistence.exponential.page_lifetime"
+        tags:
+            - { name: netgen_layouts.item_visibility_voter, priority: 100 }
+
+    netgen_layouts.persistence.exponential.change_notifier:
+        class: Netgen\Layouts\Persistence\Exponential\ChangeNotifier
+        arguments:
+            - "@database_connection"
+            - "@netgen_layouts.persistence.exponential.gateway"
+
+    netgen_layouts.persistence.exponential.parameter_denormalizer:
+        class: Netgen\Layouts\Persistence\Exponential\ParameterDenormalizer
+        arguments:
+            - "@netgen_layouts.persistence.exponential.parameter_normalizer"
+
     netgen_layouts.persistence.exponential.rule_matcher:
         class: Netgen\Layouts\Persistence\Exponential\RuleMatcher
+
+    netgen_layouts.persistence.exponential.rule_draft_storage:
+        class: Netgen\Layouts\Persistence\Exponential\RuleDraftStorage
+        arguments:
+            - "@database_connection"
+            - "@netgen_layouts.persistence.exponential.gateway"
+
+    netgen_layouts.persistence.exponential.rule_writer:
+        class: Netgen\Layouts\Persistence\Exponential\RuleWriter
+        arguments:
+            - "@database_connection"
+            - "@netgen_layouts.persistence.exponential.gateway"
+            - "@netgen_layouts.persistence.exponential.rule_draft_storage"
+            - "@netgen_layouts.persistence.exponential.change_notifier"
+            - "@netgen_layouts.persistence.exponential.row_inserter"
 
     netgen_layouts.persistence.exponential.layout.handler:
         class: Netgen\Layouts\Persistence\Exponential\Handler\LayoutHandler
@@ -131,6 +213,8 @@ services:
             - "@netgen_layouts.persistence.exponential.gateway"
             - "@netgen_layouts.persistence.exponential.layout_loader"
             - "@netgen_layouts.persistence.exponential.identifier_map"
+            - "@netgen_layouts.persistence.exponential.layout_writer"
+            - "@netgen_layouts.persistence.exponential.locale_mapper"
 
     netgen_layouts.persistence.exponential.block.handler:
         class: Netgen\Layouts\Persistence\Exponential\Handler\BlockHandler
@@ -142,6 +226,9 @@ services:
             - "@netgen_layouts.persistence.exponential.parameter_normalizer"
             - "@netgen_layouts.persistence.exponential.reference_resolver"
             - "@netgen_layouts.persistence.exponential.locale_mapper"
+            - "@netgen_layouts.persistence.exponential.layout_writer"
+            - "@netgen_layouts.persistence.exponential.parameter_denormalizer"
+            - "@netgen_layouts.persistence.exponential.block_settings"
 
     netgen_layouts.persistence.exponential.collection.handler:
         class: Netgen\Layouts\Persistence\Exponential\Handler\CollectionHandler
@@ -152,6 +239,8 @@ services:
             - "@netgen_layouts.persistence.exponential.definitions"
             - "@netgen_layouts.persistence.exponential.parameter_normalizer"
             - "@netgen_layouts.persistence.exponential.reference_resolver"
+            - "@netgen_layouts.persistence.exponential.layout_writer"
+            - "@netgen_layouts.persistence.exponential.block_settings"
 
     netgen_layouts.persistence.exponential.layout_resolver.handler:
         class: Netgen\Layouts\Persistence\Exponential\Handler\LayoutResolverHandler
@@ -159,3 +248,5 @@ services:
             - "@netgen_layouts.persistence.exponential.gateway"
             - "@netgen_layouts.persistence.exponential.identifier_map"
             - "@netgen_layouts.persistence.exponential.rule_matcher"
+            - "@netgen_layouts.persistence.exponential.rule_writer"
+            - "@netgen_layouts.persistence.exponential.rule_draft_storage"

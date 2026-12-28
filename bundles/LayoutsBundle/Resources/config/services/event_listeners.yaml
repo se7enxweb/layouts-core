@@ -71,6 +71,33 @@ services:
         tags:
             - { name: kernel.event_subscriber }
 
+    netgen_layouts.event_listener.exponential_change:
+        class: Netgen\Bundle\LayoutsBundle\EventListener\ExponentialChangeListener
+        arguments:
+            - "@netgen_layouts.persistence.exponential.change_notifier"
+            - "%netgen_layouts.exponential_change_check_urls%"
+            - "@?http_client"
+            - "@?logger"
+        tags:
+            - { name: kernel.event_subscriber }
+
+    netgen_layouts.event_listener.exponential_settings:
+        class: Netgen\Bundle\LayoutsBundle\EventListener\ExponentialSettingsListener
+        arguments:
+            - "@netgen_layouts.persistence.exponential.block_settings"
+            - "@netgen_layouts.persistence.exponential.page_lifetime"
+            - "@netgen_layouts.locale.provider"
+            - "@request_stack"
+        tags:
+            - { name: kernel.event_subscriber }
+
+    netgen_layouts.event_listener.exponential_versions:
+        class: Netgen\Bundle\LayoutsBundle\EventListener\ExponentialVersionsListener
+        arguments:
+            - "@netgen_layouts.persistence.exponential.layout_versions"
+        tags:
+            - { name: kernel.event_subscriber }
+
     netgen_layouts.event_listener.context:
         class: Netgen\Bundle\LayoutsBundle\EventListener\ContextListener
         arguments:

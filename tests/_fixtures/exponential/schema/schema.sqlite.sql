@@ -20,8 +20,8 @@ CREATE TABLE "explayouts_zone" (
   "identifier" text(255) NOT NULL DEFAULT '',
   "position" integer NOT NULL DEFAULT 0,
   "status" integer NOT NULL DEFAULT 1,
-  "linked_layout_id" integer NOT NULL DEFAULT 0,
-  "linked_zone_identifier" text(255) NOT NULL DEFAULT ''
+  "linked_layout_id" integer DEFAULT NULL,
+  "linked_zone_identifier" text(255) DEFAULT NULL
 );
 
 DROP TABLE IF EXISTS "explayouts_block";
@@ -57,7 +57,10 @@ CREATE TABLE "explayouts_block_parameter_translation" (
   "block_id" integer NOT NULL DEFAULT 0,
   "name" text(255) NOT NULL DEFAULT '',
   "language_code" text(255) NOT NULL DEFAULT '',
-  "value" text
+  "value" text,
+  "source_hash" text(40) NOT NULL DEFAULT '',
+  "outdated" integer NOT NULL DEFAULT 0,
+  "modified" integer NOT NULL DEFAULT 0
 );
 
 DROP TABLE IF EXISTS "explayouts_collection";
@@ -142,4 +145,20 @@ CREATE TABLE "ezcontentobject_tree" (
   "main_node_id" integer NOT NULL DEFAULT 0,
   "contentobject_id" integer NOT NULL DEFAULT 0,
   "remote_id" text(255) NOT NULL DEFAULT ''
+);
+
+DROP TABLE IF EXISTS "ezsite_data";
+
+CREATE TABLE "ezsite_data" (
+  "name" text(60) NOT NULL PRIMARY KEY,
+  "value" text NOT NULL
+);
+
+DROP TABLE IF EXISTS "ezpending_actions";
+
+CREATE TABLE "ezpending_actions" (
+  "id" integer NOT NULL PRIMARY KEY AUTOINCREMENT,
+  "action" text(64) NOT NULL DEFAULT '',
+  "created" integer DEFAULT NULL,
+  "param" text
 );

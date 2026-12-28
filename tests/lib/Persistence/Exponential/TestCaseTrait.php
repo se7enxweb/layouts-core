@@ -25,6 +25,8 @@ use Netgen\Layouts\Layout\Type\LayoutType;
 use Netgen\Layouts\Parameters\ParameterDefinition;
 use Netgen\Layouts\Parameters\ParameterType;
 use Netgen\Layouts\Parameters\ParameterType\ItemLink\RemoteIdConverter;
+use Netgen\Layouts\Persistence\Exponential\BlockSettings;
+use Netgen\Layouts\Persistence\Exponential\ChangeNotifier;
 use Netgen\Layouts\Persistence\Exponential\Definitions;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\Handler\BlockHandler;
@@ -34,10 +36,15 @@ use Netgen\Layouts\Persistence\Exponential\Handler\LayoutResolverHandler;
 use Netgen\Layouts\Persistence\Exponential\IdentifierMap;
 use Netgen\Layouts\Persistence\Exponential\LayoutLoader;
 use Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter;
+use Netgen\Layouts\Persistence\Exponential\LayoutVersions;
+use Netgen\Layouts\Persistence\Exponential\LayoutWriter;
 use Netgen\Layouts\Persistence\Exponential\LocaleMapper;
+use Netgen\Layouts\Persistence\Exponential\ParameterDenormalizer;
 use Netgen\Layouts\Persistence\Exponential\ParameterNormalizer;
 use Netgen\Layouts\Persistence\Exponential\ReferenceResolver;
+use Netgen\Layouts\Persistence\Exponential\RuleDraftStorage;
 use Netgen\Layouts\Persistence\Exponential\RuleMatcher;
+use Netgen\Layouts\Persistence\Exponential\RuleWriter;
 use Netgen\Layouts\Persistence\Handler\BlockHandlerInterface;
 use Netgen\Layouts\Persistence\Handler\CollectionHandlerInterface;
 use Netgen\Layouts\Persistence\Handler\LayoutHandlerInterface;
@@ -59,6 +66,7 @@ use function array_keys;
 use function array_map;
 use function count;
 use function is_array;
+use function str_starts_with;
 
 trait TestCaseTrait
 {
@@ -78,11 +86,25 @@ trait TestCaseTrait
 
     private ParameterNormalizer $parameterNormalizer;
 
+    private ChangeNotifier $changeNotifier;
+
+    private LayoutWriter $layoutWriter;
+
+    private LayoutVersions $layoutVersions;
+
+    private BlockSettings $blockSettings;
+
+    private Container $registries;
+
     private function createExponentialDatabase(): void
     {
         $this->createDatabaseConnection();
         $this->executeStatements('schema', __DIR__ . '/../../../_fixtures/exponential/schema');
         $this->insertDatabaseFixtures(__DIR__ . '/../../../_fixtures/exponential');
+
+        if ($this->databaseServer === 'pgsql') {
+            $this->executeStatements('setval', __DIR__ . '/../../../_fixtures/exponential/schema');
+        }
 
         $this->gateway = new Gateway($this->databaseConnection, new LayoutTypeFilter(['admin_', 'mail_']));
         $this->definitions = $this->createDefinitions();
@@ -96,6 +118,19 @@ trait TestCaseTrait
             776,
         );
         $this->parameterNormalizer = new ParameterNormalizer($this->referenceResolver);
+        $this->changeNotifier = new ChangeNotifier($this->databaseConnection, $this->gateway);
+        $this->layoutVersions = new LayoutVersions($this->databaseConnection, $this->gateway);
+        $this->layoutWriter = new LayoutWriter($this->databaseConnection, $this->gateway, $this->changeNotifier, $this->layoutVersions);
+        $this->blockSettings = new BlockSettings($this->gateway);
+    }
+
+    /**
+     * Updates the tables to the version of the extension which has settings of blocks and old versions of layouts.
+     */
+    private function addExponentialSettings(): void
+    {
+        $this->executeStatements('settings', __DIR__ . '/../../../_fixtures/exponential/schema');
+        $this->gateway->reset();
     }
 
     /**
@@ -107,12 +142,41 @@ trait TestCaseTrait
             $this->databaseConnection->executeStatement('DROP TABLE IF EXISTS ' . $tableName);
         }
 
+        $this->databaseConnection->executeStatement('DROP TABLE IF EXISTS explayouts_layout_version');
         $this->closeDatabase();
+    }
+
+    /**
+     * Returns all rows of the tables of Exponential Layouts, by the name of the table and the ID of the row.
+     *
+     * @return array<string, array<int, array<string, string|null>>>
+     */
+    private function loadAllRows(): array
+    {
+        /** @var array<string, mixed> $fixtures */
+        $fixtures = require __DIR__ . '/../../../_fixtures/exponential/data.php';
+
+        $allRows = [];
+        foreach (array_keys($fixtures) as $tableName) {
+            if (!str_starts_with($tableName, 'explayouts_')) {
+                continue;
+            }
+
+            $allRows[$tableName] = [];
+            foreach ($this->databaseConnection->executeQuery('SELECT * FROM ' . $tableName . ' ORDER BY id ASC')->fetchAllAssociative() as $row) {
+                $allRows[$tableName][(int) $row['id']] = array_map(
+                    static fn ($value): ?string => $value !== null ? (string) $value : null,
+                    $row,
+                );
+            }
+        }
+
+        return $allRows;
     }
 
     private function createLayoutHandler(): LayoutHandlerInterface
     {
-        return new LayoutHandler($this->gateway, $this->layoutLoader, $this->identifierMap);
+        return new LayoutHandler($this->gateway, $this->layoutLoader, $this->identifierMap, $this->layoutWriter, $this->localeMapper);
     }
 
     private function createBlockHandler(): BlockHandlerInterface
@@ -125,6 +189,9 @@ trait TestCaseTrait
             $this->parameterNormalizer,
             $this->referenceResolver,
             $this->localeMapper,
+            $this->layoutWriter,
+            new ParameterDenormalizer($this->parameterNormalizer),
+            $this->blockSettings,
         );
     }
 
@@ -137,12 +204,22 @@ trait TestCaseTrait
             $this->definitions,
             $this->parameterNormalizer,
             $this->referenceResolver,
+            $this->layoutWriter,
+            $this->blockSettings,
         );
     }
 
     private function createLayoutResolverHandler(): LayoutResolverHandlerInterface
     {
-        return new LayoutResolverHandler($this->gateway, $this->identifierMap, new RuleMatcher());
+        $draftStorage = new RuleDraftStorage($this->databaseConnection, $this->gateway);
+
+        return new LayoutResolverHandler(
+            $this->gateway,
+            $this->identifierMap,
+            new RuleMatcher(),
+            new RuleWriter($this->databaseConnection, $this->gateway, $draftStorage, $this->changeNotifier),
+            $draftStorage,
+        );
     }
 
     /**
@@ -152,107 +229,138 @@ trait TestCaseTrait
     {
         $common = ['css_class' => new ParameterType\TextLineType(), 'set_container' => new ParameterType\BooleanType()];
 
-        return new Definitions(
-            new Container(
-                [
-                    'layout_type' => new LayoutTypeRegistry(
-                        ['layout_2' => LayoutType::fromArray(['identifier' => 'layout_2', 'isEnabled' => true])],
-                    ),
-                    'block_definition' => new BlockDefinitionRegistry(
-                        [
-                            'title' => $this->createBlockDefinition(
-                                'title',
-                                [
-                                    'title' => new ParameterType\TextLineType(),
-                                    'tag' => [new ParameterType\ChoiceType(), ['multiple' => false, 'options' => ['H1' => 'h1', 'H2' => 'h2', 'H3' => 'h3']], 'h1'],
-                                    'use_link' => [
-                                        new ParameterType\Compound\BooleanType(),
-                                        [],
-                                        false,
-                                        ['link' => new ParameterType\LinkType(new ValueTypeRegistry([]), new RemoteIdConverter(self::createStub(CmsItemLoaderInterface::class)))],
-                                    ],
-                                ] + $common,
-                                ['title' => ['standard'], 'section_centered' => ['standard']],
-                            ),
-                            'twig_block' => $this->createBlockDefinition(
-                                'twig_block',
-                                ['block_name' => new ParameterType\IdentifierType()],
-                                ['twig_block' => ['standard']],
-                            ),
-                            'list' => $this->createBlockDefinition(
-                                'list',
-                                [
-                                    'number_of_columns' => [new ParameterType\ChoiceType(), ['multiple' => false, 'options' => ['1' => 1, '2' => 2, '3' => 3]], 1, [], true],
-                                    'paged_collections:enabled' => [
-                                        new ParameterType\Compound\BooleanType(),
-                                        [],
-                                        false,
-                                        [
-                                            'paged_collections:type' => [new ParameterType\ChoiceType(), ['multiple' => false, 'options' => ['Pager' => 'pager', 'Load more' => 'load_more']], 'pager'],
-                                            'paged_collections:max_pages' => new ParameterType\IntegerType(),
+        $this->registries = new Container(
+            [
+                'layout_type' => new LayoutTypeRegistry(
+                    ['layout_2' => LayoutType::fromArray(['identifier' => 'layout_2', 'isEnabled' => true])],
+                ),
+                'block_definition' => new BlockDefinitionRegistry(
+                    [
+                        'title' => $this->createBlockDefinition(
+                            'title',
+                            [
+                                'title' => [new ParameterType\TextLineType(), ['translatable' => true]],
+                                'tag' => [new ParameterType\ChoiceType(), ['multiple' => false, 'options' => ['H1' => 'h1', 'H2' => 'h2', 'H3' => 'h3']], 'h1'],
+                                'use_link' => [
+                                    new ParameterType\Compound\BooleanType(),
+                                    ['translatable' => true],
+                                    false,
+                                    [
+                                        'link' => [
+                                            new ParameterType\LinkType(new ValueTypeRegistry([]), new RemoteIdConverter(self::createStub(CmsItemLoaderInterface::class))),
+                                            ['translatable' => true],
                                         ],
                                     ],
                                 ],
-                                ['list' => ['standard'], 'grid' => ['standard', 'overlay']],
-                                ['default'],
-                            ),
-                            'gallery' => $this->createBlockDefinition(
-                                'gallery',
-                                [],
-                                ['slider' => ['standard'], 'thumb_gallery' => ['standard']],
-                                ['default'],
-                            ),
-                            'ibexa_component_hero' => $this->createBlockDefinition(
-                                'ibexa_component_hero',
-                                ['content' => new ParameterType\IntegerType(), 'content_type_identifier' => new ParameterType\IdentifierType()],
-                                [],
-                            ),
-                            'two_columns' => ContainerDefinition::fromArray(
-                                [
-                                    'identifier' => 'two_columns',
-                                    'handler' => new ContainerDefinitionHandler([], ['left', 'right']),
-                                    'configProvider' => $this->createConfigProvider('two_columns', ['two_columns_50_50' => ['standard'], 'two_columns_33_66' => ['standard']]),
+                            ] + $common,
+                            ['title' => ['standard'], 'section_centered' => ['standard']],
+                        ),
+                        'twig_block' => $this->createBlockDefinition(
+                            'twig_block',
+                            ['block_name' => new ParameterType\IdentifierType()],
+                            ['twig_block' => ['standard']],
+                        ),
+                        'list' => $this->createBlockDefinition(
+                            'list',
+                            [
+                                'number_of_columns' => [new ParameterType\ChoiceType(), ['multiple' => false, 'options' => ['1' => 1, '2' => 2, '3' => 3]], 1, [], true],
+                                'paged_collections:enabled' => [
+                                    new ParameterType\Compound\BooleanType(),
+                                    [],
+                                    false,
+                                    [
+                                        'paged_collections:type' => [new ParameterType\ChoiceType(), ['multiple' => false, 'options' => ['Pager' => 'pager', 'Load more' => 'load_more']], 'pager'],
+                                        'paged_collections:max_pages' => new ParameterType\IntegerType(),
+                                    ],
                                 ],
-                            ),
-                        ],
-                    ),
-                    'query_type' => new QueryTypeRegistry(
-                        [
-                            'ibexa_content_search' => QueryType::fromArray(
-                                [
-                                    'type' => 'ibexa_content_search',
-                                    'isEnabled' => true,
-                                    'parameterDefinitions' => $this->createParameterDefinitions(
-                                        [
-                                            'use_current_location' => [
-                                                new ParameterType\Compound\BooleanType(),
-                                                ['reverse' => true],
-                                                false,
-                                                ['parent_location_id' => new ParameterType\IntegerType()],
-                                            ],
-                                            'sort_type' => new ParameterType\TextLineType(),
-                                            'sort_direction' => new ParameterType\TextLineType(),
-                                            'query_type' => new ParameterType\TextLineType(),
-                                            'content_types' => [new ParameterType\ChoiceType(), ['multiple' => true, 'options' => []], null],
+                            ],
+                            ['list' => ['standard'], 'grid' => ['standard', 'overlay']],
+                            ['default'],
+                        ),
+                        'gallery' => $this->createBlockDefinition(
+                            'gallery',
+                            [],
+                            ['slider' => ['standard'], 'thumb_gallery' => ['standard']],
+                            ['default'],
+                        ),
+                        'ibexa_component_hero' => $this->createBlockDefinition(
+                            'ibexa_component_hero',
+                            ['content' => new ParameterType\IntegerType(), 'content_type_identifier' => new ParameterType\IdentifierType()],
+                            [],
+                        ),
+                        'project_block' => $this->createBlockDefinition('project_block', [], ['default' => ['standard']]),
+                        'two_columns' => ContainerDefinition::fromArray(
+                            [
+                                'identifier' => 'two_columns',
+                                'isTranslatable' => false,
+                                'handler' => new ContainerDefinitionHandler([], ['left', 'right']),
+                                'configProvider' => $this->createConfigProvider('two_columns', ['two_columns_50_50' => ['standard'], 'two_columns_33_66' => ['standard']]),
+                            ],
+                        ),
+                    ],
+                ),
+                'query_type' => new QueryTypeRegistry(
+                    [
+                        'ibexa_content_search' => QueryType::fromArray(
+                            [
+                                'type' => 'ibexa_content_search',
+                                'isEnabled' => true,
+                                'parameterDefinitions' => $this->createParameterDefinitions(
+                                    [
+                                        'use_current_location' => [
+                                            new ParameterType\Compound\BooleanType(),
+                                            ['reverse' => true],
+                                            false,
+                                            ['parent_location_id' => new ParameterType\IntegerType()],
                                         ],
-                                    ),
-                                ],
-                            ),
-                        ],
-                    ),
-                    'target_type' => new TargetTypeRegistry(
-                        $withIntegration ?
-                            [new LocationTarget(), new SubtreeTarget(), new SemanticPathInfoTarget(), new SemanticPathInfoPrefixTarget()] :
-                            [new PathInfo(), new PathInfoPrefix()],
-                    ),
-                    'condition_type' => new ConditionTypeRegistry(
-                        $withIntegration ?
-                            [new ContentTypeCondition(), new SiteAccessCondition(), new QueryParameter(), new Time()] :
-                            [new QueryParameter(), new Time()],
-                    ),
-                ],
-            ),
+                                        'sort_type' => new ParameterType\TextLineType(),
+                                        'sort_direction' => new ParameterType\TextLineType(),
+                                        'query_type' => new ParameterType\TextLineType(),
+                                        'content_types' => [new ParameterType\ChoiceType(), ['multiple' => true, 'options' => []], null],
+                                    ],
+                                ),
+                            ],
+                        ),
+                        'content_by_topic' => QueryType::fromArray(
+                            [
+                                'type' => 'content_by_topic',
+                                'isEnabled' => true,
+                                'parameterDefinitions' => $this->createParameterDefinitions(
+                                    [
+                                        'use_topic_from_current_content' => [
+                                            new ParameterType\Compound\BooleanType(),
+                                            ['reverse' => true],
+                                            true,
+                                            ['topic_content_id' => new ParameterType\IntegerType()],
+                                        ],
+                                        'use_current_location' => [
+                                            new ParameterType\Compound\BooleanType(),
+                                            ['reverse' => true],
+                                            false,
+                                            ['parent_location_id' => new ParameterType\IntegerType()],
+                                        ],
+                                        'sort_type' => [new ParameterType\TextLineType(), [], 'date_published'],
+                                        'query_type' => [new ParameterType\TextLineType(), [], 'list'],
+                                    ],
+                                ),
+                            ],
+                        ),
+                    ],
+                ),
+                'target_type' => new TargetTypeRegistry(
+                    $withIntegration ?
+                        [new LocationTarget(), new SubtreeTarget(), new SemanticPathInfoTarget(), new SemanticPathInfoPrefixTarget()] :
+                        [new PathInfo(), new PathInfoPrefix()],
+                ),
+                'condition_type' => new ConditionTypeRegistry(
+                    $withIntegration ?
+                        [new ContentTypeCondition(), new SiteAccessCondition(), new QueryParameter(), new Time()] :
+                        [new QueryParameter(), new Time()],
+                ),
+            ],
         );
+
+        return new Definitions($this->registries);
     }
 
     /**
@@ -265,6 +373,7 @@ trait TestCaseTrait
         return BlockDefinition::fromArray(
             [
                 'identifier' => $identifier,
+                'isTranslatable' => true,
                 'handler' => new BlockDefinitionHandler(),
                 'parameterDefinitions' => $this->createParameterDefinitions($parameters),
                 'configProvider' => $this->createConfigProvider($identifier, $viewTypes),

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Netgen\Layouts\Persistence\Storage;
 
 use Netgen\Layouts\Persistence\Handler\LayoutHandlerInterface;
+use Netgen\Layouts\Persistence\Handler\LayoutPublishHandlerInterface;
 use Netgen\Layouts\Persistence\Values\Layout\Layout;
 use Netgen\Layouts\Persistence\Values\Layout\LayoutCopyStruct;
 use Netgen\Layouts\Persistence\Values\Layout\LayoutCreateStruct;
@@ -18,7 +19,7 @@ use Symfony\Component\Uid\Uuid;
 /**
  * Passes every call to the handler of the tables which hold the layouts of the site.
  */
-final class LayoutHandler implements LayoutHandlerInterface
+final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandlerInterface
 {
     public function __construct(
         private LayoutHandlerInterface $platformHandler,
@@ -144,6 +145,13 @@ final class LayoutHandler implements LayoutHandlerInterface
     public function deleteLayoutTranslation(Layout $layout, string $locale): Layout
     {
         return $this->handler()->deleteLayoutTranslation($layout, $locale);
+    }
+
+    public function publishLayout(Layout $layout): ?Layout
+    {
+        $handler = $this->handler();
+
+        return $handler instanceof LayoutPublishHandlerInterface ? $handler->publishLayout($layout) : null;
     }
 
     private function handler(): LayoutHandlerInterface

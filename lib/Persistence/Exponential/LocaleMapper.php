@@ -50,6 +50,20 @@ final class LocaleMapper
         return $this->convert($languageCode);
     }
 
+    /**
+     * Returns the code of the language of the site which has the provided locale, or null if there is none.
+     */
+    public function getLanguageCode(string $locale): ?string
+    {
+        foreach ($this->gateway->loadLanguageCodes() as $languageCode) {
+            if ($this->convert($languageCode) === $locale) {
+                return $languageCode;
+            }
+        }
+
+        return null;
+    }
+
     public function reset(): void
     {
         $this->siteLocale = null;

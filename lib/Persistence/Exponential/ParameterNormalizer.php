@@ -82,9 +82,11 @@ final class ParameterNormalizer
     }
 
     /**
+     * Returns the definitions of all parameters by their name, with those of nested parameters.
+     *
      * @return array<string, \Netgen\Layouts\Parameters\ParameterDefinition>
      */
-    private function flatten(ParameterDefinitionCollectionInterface $definitions): array
+    public function flatten(ParameterDefinitionCollectionInterface $definitions): array
     {
         $flattened = [];
 

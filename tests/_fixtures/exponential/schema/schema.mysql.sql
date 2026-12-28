@@ -20,8 +20,8 @@ CREATE TABLE `explayouts_zone` (
   `identifier` varchar(255) NOT NULL DEFAULT '',
   `position` int(11) NOT NULL DEFAULT '0',
   `status` int(11) NOT NULL DEFAULT '1',
-  `linked_layout_id` int(11) NOT NULL DEFAULT '0',
-  `linked_zone_identifier` varchar(255) NOT NULL DEFAULT ''
+  `linked_layout_id` int(11) DEFAULT NULL,
+  `linked_zone_identifier` varchar(255) DEFAULT NULL
 );
 
 DROP TABLE IF EXISTS `explayouts_block`;
@@ -57,7 +57,10 @@ CREATE TABLE `explayouts_block_parameter_translation` (
   `block_id` int(11) NOT NULL DEFAULT '0',
   `name` varchar(255) NOT NULL DEFAULT '',
   `language_code` varchar(255) NOT NULL DEFAULT '',
-  `value` longtext
+  `value` longtext,
+  `source_hash` varchar(40) NOT NULL DEFAULT '',
+  `outdated` int(11) NOT NULL DEFAULT '0',
+  `modified` int(11) NOT NULL DEFAULT '0'
 );
 
 DROP TABLE IF EXISTS `explayouts_collection`;
@@ -142,4 +145,20 @@ CREATE TABLE `ezcontentobject_tree` (
   `main_node_id` int(11) NOT NULL DEFAULT '0',
   `contentobject_id` int(11) NOT NULL DEFAULT '0',
   `remote_id` varchar(255) NOT NULL DEFAULT ''
+);
+
+DROP TABLE IF EXISTS `ezsite_data`;
+
+CREATE TABLE `ezsite_data` (
+  `name` varchar(60) NOT NULL PRIMARY KEY,
+  `value` longtext NOT NULL
+);
+
+DROP TABLE IF EXISTS `ezpending_actions`;
+
+CREATE TABLE `ezpending_actions` (
+  `id` int(11) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `action` varchar(64) NOT NULL DEFAULT '',
+  `created` int(11) DEFAULT NULL,
+  `param` longtext
 );

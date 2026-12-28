@@ -37,10 +37,105 @@ Exponential can purge these pages at once with its extension `exp_proxy_purge` (
 here (`ngl-layout-<uuid>` and `ngl-origin-layout-<uuid>`), and `ngl-rules` when its mappings change: every page whose
 layout is selected with the mappings made in Exponential has this tag, also if no layout was found for it.
 
-These layouts are read-only here for now. Every attempt to change one ends with
-`Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException`; edit them in Exponential. Blocks, query types
-and layout types which the application does not define do not break the page: such a block renders nothing, such
-a query finds nothing, and such a layout is shown with the `layout_2` layout type.
+These layouts can be edited here in part. What works on `explayouts_*` tables:
+
+* creating and copying layouts, and deleting layouts which were never published,
+* creating a draft of a published layout, publishing it, and discarding it,
+* changing the name and, when the database has a column for it, the description of the draft,
+* linking its zones to zones of shared layouts, and removing the link,
+* adding, copying, moving, reverting and deleting blocks, also in containers,
+* changing the name, the view types and the parameters of blocks,
+* translating texts of blocks to any language of the site,
+* filling lists: picking, moving and removing items, queries with their parameters, offset and limit,
+* creating, copying, changing, ordering, enabling, disabling and deleting mappings,
+* looking at an old version of a layout and making it the draft again, when the database has a table for them.
+
+Each change is one database transaction, and the result is what Exponential stores for the same change. Everything
+else (e.g. deleting published layouts) has to be done in Exponential. Such a change is refused with
+`Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException` before anything is saved, and the administration
+interface shows the reason.
+
+New layouts can have the layout types `layout_1` to `layout_6`, and a layout type of the project if one of the layouts
+made in Exponential has it. Their main language has to be a language of the site. The copy of a layout is a draft, as in
+Exponential. Discarding the draft of a layout which was never published deletes the layout. The zones of layouts which
+are shown here with another layout type can be linked if they are not shown together with other zones.
+
+New blocks are stored under the name which Exponential uses, e.g. `html_snippet` as `html`. A block definition of the
+project can be added when Exponential has it too, which is known as soon as one of its layouts uses it. Exponential
+shows a translation only for the texts of its block definitions, and the main language for texts which are not
+translated.
+
+Items of lists are locations. Of the queries, Exponential runs the content search and the content by topic for lists,
+so other ones cannot be chosen. The content by topic always searches for main locations in the whole tree below the
+selected location, and does not know sections and states. Without a selected topic it uses the one of the page, and
+without a selected location it searches everywhere, as in Exponential. Picked items are put
+between the results of a query only if the list starts with the first result. Lists whose content is set in the
+parameters of the block cannot be changed here until another type of list is chosen for them.
+
+Mappings can have the targets and conditions which Exponential knows: a location, a subtree, a path and the start of a
+path, and the siteaccess, the content type, a query or route parameter and the time. Exponential has no groups of
+mappings and no descriptions. A mapping which has other conditions keeps them and is not used here.
+
+Exponential has no drafts of mappings. A draft is therefore kept in the table `ezsite_data`, in an entry of its own
+(`explayouts_rule_draft_<id>`), until it is published or discarded. If the mapping was changed or deleted in Exponential
+in the meantime, the draft is not published. Drafts which nobody changed for 30 days are deleted when another one is
+saved. A mapping which waits for a layout is enabled by Exponential when that layout is published, and only its targets
+and conditions can be changed before.
+
+The administration shows what is not available: such buttons are hidden or gray, and explain why.
+
+### Old versions of a layout
+
+With the extension `explayouts` 1.6 and its database update, Exponential keeps the version of a layout which a publish
+replaces, in the table `explayouts_layout_version`. A publish here does the same, in the same format, so both sides list
+and restore the versions of each other. *Old versions* in the menu of a layout lists them, shows each one and makes one
+the draft again; the site changes when that draft is published.
+
+How many versions are kept is set in Exponential (`explayouts.ini`, `[HistorySettings] KeepVersions`). Exponential
+writes the number to the database (row `explayouts_shared_settings` of `ezsite_data`), and the oldest versions are
+removed after a publish. Without that row nothing is removed here; the next publish in Exponential does it.
+
+### Visibility, page cache and languages of blocks
+
+The settings which 1.6 of the extension has for blocks and items are used on the page: hidden, shown between two times,
+the page not cached or cached for a limited time, and hidden in languages without a translation. The page is cached at
+most until the next scheduled change. The item view type is used when the block has it here as well.
+
+The editor here does not have fields for visibility and the page cache, unless the application registers such a
+configuration for its blocks: they are set in Exponential. Settings which are not changed here are left exactly as they
+are, including those this application does not know. While
+servers with an older version of the extension use the same database (`[ExtraFieldSettings] OlderServers`), a change
+is also written to the copy which they pass on.
+
+Without the update of the database everything works as before: no versions are kept or listed, the description is
+empty and cannot be changed, and no settings are read.
+
+Exponential shows a layout which is published here within about two seconds, on each of its servers. One of them also
+activates the mappings which wait for the layout and starts the publish events. This needs a version of the extension
+`explayouts` which looks for such changes (`[ServerSyncSettings]` in `explayouts.ini`). With an older version, a layout
+for which a mapping is waiting can be published only in Exponential, and pages which Exponential has in its cache
+change when that cache expires or is cleared.
+
+Servers of Exponential look for changes when a page is requested from them. If they have few visitors, they can be
+called right after a layout is published. List one address for each server:
+
+```yaml
+netgen_layouts:
+    exponential_change_check_urls:
+        - 'https://www.example.com/explayouts/check_changes'
+```
+
+The address does not need a login, and the layout is published even if a server does not answer: this is written to the
+log. The documentation of the extension describes the settings of both sides in
+[English](https://github.com/se7enxweb/explayouts/blob/main/doc/several-servers.md) and
+[German](https://github.com/se7enxweb/explayouts/blob/main/doc/several-servers.de.md).
+
+An item picked by hand for a list with a query keeps its position between the results. If the list ends before that
+position, the item follows the last result, as in Exponential. It is not repeated if the query finds it too. Layouts
+stored in `nglayouts_*` tables leave such an item out, as before.
+
+Blocks, query types and layout types which the application does not define do not break the page: such a block
+renders nothing, such a query finds nothing, and such a layout is shown with the `layout_2` layout type.
 
 ## For developers
 

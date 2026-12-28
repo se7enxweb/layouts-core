@@ -19,9 +19,11 @@ use Netgen\Layouts\Persistence\Storage\CollectionHandler;
 use Netgen\Layouts\Persistence\Storage\LayoutHandler;
 use Netgen\Layouts\Persistence\Storage\LayoutResolverHandler;
 use Netgen\Layouts\Persistence\Storage\StorageSelector;
+use Netgen\Layouts\Persistence\Values\Layout\Layout;
 use Netgen\Layouts\Persistence\Values\LayoutResolver\Condition;
 use Netgen\Layouts\Persistence\Values\LayoutResolver\RuleCondition;
 use Netgen\Layouts\Persistence\Values\Status;
+use Netgen\Layouts\Tests\Persistence\Storage\Stubs\PublishingLayoutHandlerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -102,6 +104,25 @@ final class HandlerTest extends TestCase
         yield 'collection' => [CollectionHandlerInterface::class, CollectionHandler::class];
 
         yield 'layout resolver' => [LayoutResolverHandlerInterface::class, LayoutResolverHandler::class];
+    }
+
+    public function testPublishLayoutGoesToTheSelectedHandler(): void
+    {
+        $draft = new Layout();
+        $publishedLayout = new Layout();
+
+        $exponentialHandler = $this->createMock(PublishingLayoutHandlerInterface::class);
+        $exponentialHandler->expects(self::once())
+            ->method('publishLayout')
+            ->with(self::identicalTo($draft))
+            ->willReturn($publishedLayout);
+
+        $platformHandler = self::createStub(LayoutHandlerInterface::class);
+
+        self::assertSame($publishedLayout, (new LayoutHandler($platformHandler, $exponentialHandler, $this->createSelector(false)))->publishLayout($draft));
+
+        // The platform tables have archived layouts, so the layout is published by the service
+        self::assertNull((new LayoutHandler($platformHandler, $exponentialHandler, $this->createSelector(true)))->publishLayout($draft));
     }
 
     /**

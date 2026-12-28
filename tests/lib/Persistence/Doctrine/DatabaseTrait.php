@@ -84,17 +84,19 @@ trait DatabaseTrait
         return $this->databaseConnection;
     }
 
-    private function createDatabase(): void
+    private function createDatabase(?string $fixturesPath = null): void
     {
         if (!isset($this->databaseConnection)) {
             $this->createDatabaseConnection();
         }
 
-        $this->executeStatements();
-        $this->insertDatabaseFixtures();
+        $schemaPath = $fixturesPath !== null ? $fixturesPath . '/schema' : null;
+
+        $this->executeStatements('schema', $schemaPath);
+        $this->insertDatabaseFixtures($fixturesPath);
 
         if ($this->databaseServer === 'pgsql') {
-            $this->executeStatements('setval');
+            $this->executeStatements('setval', $schemaPath);
         }
     }
 

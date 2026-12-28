@@ -243,4 +243,6 @@ return [
         ['node_id' => 152, 'main_node_id' => 152, 'contentobject_id' => 300, 'remote_id' => 'media-n-744'],
         ['node_id' => 183, 'main_node_id' => 183, 'contentobject_id' => 301, 'remote_id' => 'media-n-851'],
     ],
+    'ezsite_data' => [],
+    'ezpending_actions' => [],
 ];
