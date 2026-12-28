@@ -13,6 +13,7 @@ use Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\ConsoleEvents;
+use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -103,7 +104,11 @@ final class ExponentialChangeListenerTest extends TestCase
                 $statusCode = $statusCodes[count($this->requests)];
                 $this->requests[] = $method . ' ' . $url;
 
-                return $statusCode > 0 ? new MockResponse('', ['http_code' => $statusCode]) : new MockResponse('', ['error' => 'No connection']);
+                if ($statusCode === 0) {
+                    throw new TransportException('No connection');
+                }
+
+                return new MockResponse('', ['http_code' => $statusCode]);
             },
         );
 
