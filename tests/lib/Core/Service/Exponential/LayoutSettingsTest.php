@@ -458,11 +458,11 @@ final class LayoutSettingsTest extends CoreTestCase
         self::assertSame([162, 161], array_column($items, 'value'));
         $handler->updateItem($items[1], ItemUpdateStruct::fromArray(['config' => self::HIDDEN]));
 
-        $newItem = $handler->addItem($collection, $this->createItemStruct(170), 0);
+        $newItem = $handler->addItem($collection, $this->createItemStruct(170));
         self::assertSame([[], null], [$newItem->config, $newItem->viewType]);
         self::assertSame([[170, false], [162, false], [999, false], [161, true]], $this->describeCopiedItems($collection->blockId));
 
-        $hiddenItem = $handler->addItem($collection, $this->createItemStruct(171, self::HIDDEN, 1), 1);
+        $hiddenItem = $handler->addItem($collection, $this->createItemStruct(171, self::HIDDEN, 1));
         self::assertSame(self::HIDDEN, $hiddenItem->config);
         self::assertSame([[170, false], [171, true], [162, false], [999, false], [161, true]], $this->describeCopiedItems($collection->blockId));
 
@@ -541,7 +541,7 @@ final class LayoutSettingsTest extends CoreTestCase
         $collection = $handler->loadCollections($this->loadDraftBlock('Block 206'))['default'];
 
         $this->expectException(ReadOnlyStorageException::class);
-        $handler->addItem($collection, $this->createItemStruct(170, self::HIDDEN), 0);
+        $handler->addItem($collection, $this->createItemStruct(170, self::HIDDEN));
     }
 
     public function testBlockWhichIsNotTranslatableIsNotTranslated(): void
