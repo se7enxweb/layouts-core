@@ -6,6 +6,7 @@ namespace Netgen\Bundle\LayoutsAdminBundle\Tests\Form\App\Extension;
 
 use Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension\StorageCapabilitiesExtension;
 use Netgen\Layouts\API\Values\Block\Block;
+use Netgen\Layouts\Layout\Form\EditType as LayoutEditType;
 use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
 use Netgen\Layouts\Persistence\Storage\StorageSelector;
 use Netgen\Layouts\Tests\Persistence\Exponential\TestCaseTrait;
@@ -14,6 +15,7 @@ use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\Forms;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * @covers \Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension\StorageCapabilitiesExtension
@@ -76,6 +78,31 @@ final class StorageCapabilitiesExtensionTest extends TestCase
         self::assertSame('old', $form->getData()['view_type']);
     }
 
+    /**
+     * Symfony 3.4 supports a single form type for each extension.
+     */
+    public function testEveryFormTypeHasAService(): void
+    {
+        $services = Yaml::parseFile(
+            __DIR__ . '/../../../../../../bundles/LayoutsAdminBundle/Resources/config/services/forms.yaml',
+        )['services'];
+
+        $extendedTypes = [];
+        foreach ($services as $service) {
+            if ($service['class'] === StorageCapabilitiesExtension::class) {
+                $extension = new StorageCapabilitiesExtension(
+                    new StorageCapabilities(new StorageSelector($this->gateway, StorageSelector::STORAGE_AUTO)),
+                    $service['arguments'][1],
+                );
+
+                self::assertSame($extension->getExtendedType(), $service['tags'][0]['extended_type']);
+                $extendedTypes[] = $extension->getExtendedType();
+            }
+        }
+
+        self::assertSame(StorageCapabilitiesExtension::getExtendedTypes(), $extendedTypes);
+    }
+
     private function createBlock(string $locale): Block
     {
         return Block::fromArray(['locale' => $locale, 'mainLocale' => 'en']);
@@ -95,6 +122,7 @@ final class StorageCapabilitiesExtensionTest extends TestCase
 
         $extension = new StorageCapabilitiesExtension(
             new StorageCapabilities(new StorageSelector($this->gateway, $storage)),
+            LayoutEditType::class,
         );
         $extension->buildForm($builder, $options);
 
