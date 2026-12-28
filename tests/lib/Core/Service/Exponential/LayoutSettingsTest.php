@@ -278,14 +278,14 @@ final class LayoutSettingsTest extends CoreTestCase
         $struct = $this->layoutService->newLayoutUpdateStruct($draft);
         $struct->description = 'For the start page';
         $this->layoutService->publishLayout($this->layoutService->updateLayout($draft, $struct));
-        self::assertSame('For the start page', $this->loadPublishedLayout()->getDescription());
+        self::assertSame('For the start page', $this->loadPublishedLayout()->description);
 
         // A server with an older version of the extension makes a draft without the description
         $draft = $this->layoutService->createDraft($this->loadPublishedLayout());
         $this->databaseConnection->executeStatement('UPDATE explayouts_layout SET description = NULL WHERE id = ?', [$this->getDraftId()]);
         $this->gateway->reset();
         $this->layoutService->publishLayout($draft);
-        self::assertSame('For the start page', $this->loadPublishedLayout()->getDescription());
+        self::assertSame('For the start page', $this->loadPublishedLayout()->description);
     }
 
     public function testNewAndCopiedLayoutsHaveDescriptionAndSettings(): void
@@ -294,7 +294,7 @@ final class LayoutSettingsTest extends CoreTestCase
 
         $createStruct = $this->layoutService->newLayoutCreateStruct($this->layoutTypeRegistry->getLayoutType('layout_2'), 'My layout', 'en_GB');
         $createStruct->description = ' For a test ';
-        self::assertSame('For a test', $this->layoutService->createLayout($createStruct)->getDescription());
+        self::assertSame('For a test', $this->layoutService->createLayout($createStruct)->description);
 
         $draft = $this->layoutService->createDraft($this->loadPublishedLayout(), true);
         $this->updateBlock($this->loadDraftBlock('Block 206'), ['config' => self::HIDDEN, 'isAlwaysAvailable' => false]);
@@ -305,11 +305,11 @@ final class LayoutSettingsTest extends CoreTestCase
         // Without a new description the copy has the one of the original
         $copyStruct = $this->layoutService->newLayoutCopyStruct();
         $copyStruct->name = 'First copy';
-        self::assertSame('For the start page', $this->layoutService->copyLayout($layout, $copyStruct)->getDescription());
+        self::assertSame('For the start page', $this->layoutService->copyLayout($layout, $copyStruct)->description);
 
         $copyStruct->name = 'Second copy';
         $copyStruct->description = 'Something else';
-        self::assertSame('Something else', $this->layoutService->copyLayout($layout, $copyStruct)->getDescription());
+        self::assertSame('Something else', $this->layoutService->copyLayout($layout, $copyStruct)->description);
 
         $blockRows = $this->databaseConnection->fetchAllAssociative("SELECT * FROM explayouts_block WHERE name = 'Block 206' ORDER BY id DESC");
         self::assertCount(3, $blockRows);
