@@ -69,7 +69,7 @@ final class BlockHandler implements BlockHandlerInterface
 
     private LocaleMapper $localeMapper;
 
-    private LayoutWriter $layoutWriter;
+    private ?LayoutWriter $layoutWriter;
 
     private ParameterDenormalizer $parameterDenormalizer;
 
@@ -81,8 +81,8 @@ final class BlockHandler implements BlockHandlerInterface
         ParameterNormalizer $parameterNormalizer,
         ReferenceResolver $referenceResolver,
         LocaleMapper $localeMapper,
-        LayoutWriter $layoutWriter,
-        ParameterDenormalizer $parameterDenormalizer
+        ?LayoutWriter $layoutWriter = null,
+        ?ParameterDenormalizer $parameterDenormalizer = null
     ) {
         $this->gateway = $gateway;
         $this->layoutLoader = $layoutLoader;
@@ -92,7 +92,7 @@ final class BlockHandler implements BlockHandlerInterface
         $this->referenceResolver = $referenceResolver;
         $this->localeMapper = $localeMapper;
         $this->layoutWriter = $layoutWriter;
-        $this->parameterDenormalizer = $parameterDenormalizer;
+        $this->parameterDenormalizer = $parameterDenormalizer ?? new ParameterDenormalizer($parameterNormalizer);
     }
 
     public function loadBlock($blockId, int $status): Block
@@ -188,7 +188,7 @@ final class BlockHandler implements BlockHandlerInterface
 
         $name = trim($blockUpdateStruct->name ?? $storedBlock->name);
         if ($name !== trim($storedBlock->name)) {
-            $this->layoutWriter->updateBlock($row, ['name' => $name]);
+            $this->getLayoutWriter()->updateBlock($row, ['name' => $name]);
         }
 
         return $this->loadBlock($block->id, $block->status);
@@ -251,7 +251,7 @@ final class BlockHandler implements BlockHandlerInterface
             }
         }
 
-        $this->layoutWriter->updateBlockParameters($row, $parameters);
+        $this->getLayoutWriter()->updateBlockParameters($row, $parameters);
 
         return $this->loadBlock($block->id, $block->status);
     }
@@ -646,5 +646,18 @@ final class BlockHandler implements BlockHandlerInterface
     private function getIds(array $rows): array
     {
         return array_map(static fn (array $row): int => (int) $row['id'], $rows);
+    }
+
+    /**
+     * The layout writer is missing only if the container was compiled by a version which could not write yet, as it is
+     * while the cache is cleared after an update.
+     */
+    private function getLayoutWriter(): LayoutWriter
+    {
+        if ($this->layoutWriter === null) {
+            throw ReadOnlyStorageException::cannotStore('the application was updated and its cache is not cleared yet');
+        }
+
+        return $this->layoutWriter;
     }
 }

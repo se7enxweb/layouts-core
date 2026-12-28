@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Netgen\Layouts\Tests\Persistence\Exponential;
 
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
+use Netgen\Layouts\Persistence\Exponential\Handler\BlockHandler;
+use Netgen\Layouts\Persistence\Exponential\Handler\LayoutHandler;
 use Netgen\Layouts\Persistence\Handler\LayoutPublishHandlerInterface;
 use Netgen\Layouts\Persistence\Values\Block\Block;
 use Netgen\Layouts\Persistence\Values\Block\BlockUpdateStruct;
@@ -100,6 +102,37 @@ final class LayoutWriterTest extends TestCase
                 $table,
             );
         }
+    }
+
+    /**
+     * The first command after an update still runs with the container which was compiled before it.
+     */
+    public function testHandlersWorkInAContainerOfTheVersionWhichCouldNotWrite(): void
+    {
+        $layoutHandler = new LayoutHandler($this->gateway, $this->layoutLoader, $this->identifierMap);
+        $blockHandler = new BlockHandler(
+            $this->gateway,
+            $this->layoutLoader,
+            $this->identifierMap,
+            $this->definitions,
+            $this->parameterNormalizer,
+            $this->referenceResolver,
+            $this->localeMapper,
+        );
+
+        $layout = $layoutHandler->loadLayout(1, Value::STATUS_PUBLISHED);
+        self::assertNotEmpty($blockHandler->loadLayoutBlocks($layout));
+
+        $before = $this->loadAllRows();
+
+        try {
+            $layoutHandler->createLayoutStatus($layout, Value::STATUS_DRAFT);
+            self::fail('The draft was created.');
+        } catch (ReadOnlyStorageException $e) {
+            self::assertStringContainsString('cache is not cleared', $e->getMessage());
+        }
+
+        self::assertSame($before, $this->loadAllRows());
     }
 
     public function testBlocksOfOtherLayoutsAreNotChanged(): void
