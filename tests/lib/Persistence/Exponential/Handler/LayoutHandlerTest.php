@@ -176,7 +176,7 @@ final class LayoutHandlerTest extends TestCase
 
     public function testWritesAreRefused(): void
     {
-        self::assertSame(11, $this->assertAllWritesAreRefused($this->layoutHandler));
+        self::assertSame(8, $this->assertAllWritesAreRefused($this->layoutHandler, ['updateLayout', 'createLayoutStatus', 'publishLayout', 'deleteLayout']));
     }
 
     /**

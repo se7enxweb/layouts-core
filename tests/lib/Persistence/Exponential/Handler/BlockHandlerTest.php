@@ -220,7 +220,7 @@ final class BlockHandlerTest extends TestCase
 
     public function testWritesAreRefused(): void
     {
-        self::assertSame(14, $this->assertAllWritesAreRefused($this->blockHandler));
+        self::assertSame(12, $this->assertAllWritesAreRefused($this->blockHandler, ['updateBlock', 'updateBlockTranslation']));
     }
 
     /**

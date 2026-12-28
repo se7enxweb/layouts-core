@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Persistence\Exponential\Handler;
 
+use Netgen\Layouts\Block\BlockDefinitionInterface;
 use Netgen\Layouts\Block\ContainerDefinitionInterface;
 use Netgen\Layouts\Exception\NotFoundException;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
@@ -11,7 +12,9 @@ use Netgen\Layouts\Persistence\Exponential\Definitions;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\IdentifierMap;
 use Netgen\Layouts\Persistence\Exponential\LayoutLoader;
+use Netgen\Layouts\Persistence\Exponential\LayoutWriter;
 use Netgen\Layouts\Persistence\Exponential\LocaleMapper;
+use Netgen\Layouts\Persistence\Exponential\ParameterDenormalizer;
 use Netgen\Layouts\Persistence\Exponential\ParameterNormalizer;
 use Netgen\Layouts\Persistence\Exponential\ReferenceResolver;
 use Netgen\Layouts\Persistence\Exponential\UuidFactory;
@@ -21,6 +24,7 @@ use Netgen\Layouts\Persistence\Values\Block\BlockCreateStruct;
 use Netgen\Layouts\Persistence\Values\Block\BlockTranslationUpdateStruct;
 use Netgen\Layouts\Persistence\Values\Block\BlockUpdateStruct;
 use Netgen\Layouts\Persistence\Values\Layout\Layout;
+use Netgen\Layouts\Persistence\Values\Value;
 use Ramsey\Uuid\Uuid;
 use Ramsey\Uuid\UuidInterface;
 
@@ -36,7 +40,9 @@ use function is_numeric;
 use function ksort;
 use function mb_strtolower;
 use function sort;
+use function sprintf;
 use function str_starts_with;
+use function trim;
 
 /**
  * Reads the blocks made in Exponential Layouts from its own tables.
@@ -44,6 +50,8 @@ use function str_starts_with;
  * Exponential does not have root blocks: the blocks without a parent belong to the zone. The root block of the zone
  * is made up here, and its ID is the negative ID of the zone. Rows without a block definition, which are left over
  * from imported layouts, are not shown by Exponential and are left out.
+ *
+ * The name and the parameters in the main language of blocks in drafts can be changed. Other changes are refused.
  */
 final class BlockHandler implements BlockHandlerInterface
 {
@@ -61,6 +69,10 @@ final class BlockHandler implements BlockHandlerInterface
 
     private LocaleMapper $localeMapper;
 
+    private LayoutWriter $layoutWriter;
+
+    private ParameterDenormalizer $parameterDenormalizer;
+
     public function __construct(
         Gateway $gateway,
         LayoutLoader $layoutLoader,
@@ -68,7 +80,9 @@ final class BlockHandler implements BlockHandlerInterface
         Definitions $definitions,
         ParameterNormalizer $parameterNormalizer,
         ReferenceResolver $referenceResolver,
-        LocaleMapper $localeMapper
+        LocaleMapper $localeMapper,
+        LayoutWriter $layoutWriter,
+        ParameterDenormalizer $parameterDenormalizer
     ) {
         $this->gateway = $gateway;
         $this->layoutLoader = $layoutLoader;
@@ -77,6 +91,8 @@ final class BlockHandler implements BlockHandlerInterface
         $this->parameterNormalizer = $parameterNormalizer;
         $this->referenceResolver = $referenceResolver;
         $this->localeMapper = $localeMapper;
+        $this->layoutWriter = $layoutWriter;
+        $this->parameterDenormalizer = $parameterDenormalizer;
     }
 
     public function loadBlock($blockId, int $status): Block
@@ -141,12 +157,103 @@ final class BlockHandler implements BlockHandlerInterface
 
     public function updateBlock(Block $block, BlockUpdateStruct $blockUpdateStruct): Block
     {
-        throw ReadOnlyStorageException::cannotWrite('updateBlock');
+        $row = $this->loadWritableRow($block);
+        $storedBlock = $this->loadBlock($block->id, $block->status);
+
+        if (
+            ($blockUpdateStruct->viewType ?? $storedBlock->viewType) !== $storedBlock->viewType
+            || ($blockUpdateStruct->itemViewType ?? $storedBlock->itemViewType) !== $storedBlock->itemViewType
+        ) {
+            throw ReadOnlyStorageException::cannotStore('the view type of a block cannot be changed here yet');
+        }
+
+        if (
+            ($blockUpdateStruct->alwaysAvailable ?? $storedBlock->alwaysAvailable) !== $storedBlock->alwaysAvailable
+            || ($blockUpdateStruct->isTranslatable ?? $storedBlock->isTranslatable) !== $storedBlock->isTranslatable
+        ) {
+            throw ReadOnlyStorageException::cannotStore('blocks do not have a setting for availability of translations there');
+        }
+
+        $definition = $this->definitions->getBlockDefinition($storedBlock->definitionIdentifier);
+        foreach ($blockUpdateStruct->config ?? [] as $configKey => $values) {
+            $configDefinition = $definition !== null ? $definition->getConfigDefinitions()[$configKey] ?? null : null;
+            $defaultValues = $configDefinition !== null ? $this->parameterNormalizer->normalize($configDefinition, []) : [];
+
+            foreach ($values as $name => $value) {
+                if (!$this->parameterDenormalizer->isSame($value, $defaultValues[$name] ?? null)) {
+                    throw ReadOnlyStorageException::cannotStore(sprintf('blocks do not have the "%s" configuration there', $configKey));
+                }
+            }
+        }
+
+        $name = trim($blockUpdateStruct->name ?? $storedBlock->name);
+        if ($name !== trim($storedBlock->name)) {
+            $this->layoutWriter->updateBlock($row, ['name' => $name]);
+        }
+
+        return $this->loadBlock($block->id, $block->status);
     }
 
     public function updateBlockTranslation(Block $block, string $locale, BlockTranslationUpdateStruct $translationUpdateStruct): Block
     {
-        throw ReadOnlyStorageException::cannotWrite('updateBlockTranslation');
+        $row = $this->loadWritableRow($block);
+        $storedBlock = $this->loadBlock($block->id, $block->status);
+        $definition = $this->definitions->getBlockDefinition($storedBlock->definitionIdentifier);
+
+        $changedValues = [];
+        foreach ($translationUpdateStruct->parameters ?? [] as $name => $value) {
+            $storedValue = $storedBlock->parameters[$locale][$name] ?? null;
+
+            // The platform copies the values of untranslatable parameters to all translations. Exponential does not need the
+            // copy, as it uses the value of the main language if there is no translation.
+            if (
+                $locale !== $storedBlock->mainLocale
+                && $definition !== null
+                && !$this->parameterDenormalizer->isTranslatable($definition, (string) $name)
+                && $this->parameterDenormalizer->isSame($value, $storedBlock->parameters[$storedBlock->mainLocale][$name] ?? null)
+            ) {
+                continue;
+            }
+
+            if (
+                $definition === null ?
+                    !$this->parameterDenormalizer->isSame($value, $storedValue) :
+                    $this->parameterDenormalizer->isChanged($definition, (string) $name, $value, $storedValue)
+            ) {
+                $changedValues[$name] = $value;
+            }
+        }
+
+        if (count($changedValues) === 0) {
+            return $storedBlock;
+        }
+
+        if ($definition === null) {
+            throw ReadOnlyStorageException::cannotStore(sprintf('the block definition "%s" does not exist here', $storedBlock->definitionIdentifier));
+        }
+
+        if ($locale !== $storedBlock->mainLocale) {
+            throw ReadOnlyStorageException::cannotStore('translations of blocks cannot be changed here yet');
+        }
+
+        $parameters = $this->parameterDenormalizer->denormalize($definition, $changedValues);
+
+        // What is about to be stored has to be read as what was asked for, and nothing else may change with it
+        $newValues = $this->normalizeParameters(
+            $row,
+            $definition,
+            $parameters + ($this->gateway->loadBlockParameters([$block->id])[$block->id] ?? []),
+        );
+
+        foreach ($changedValues + $storedBlock->parameters[$locale] as $name => $value) {
+            if (!$this->parameterDenormalizer->isSame($newValues[$name] ?? null, $value)) {
+                throw ReadOnlyStorageException::cannotStore(sprintf('the value of "%s" cannot be stored without changing it', $name));
+            }
+        }
+
+        $this->layoutWriter->updateBlockParameters($row, $parameters);
+
+        return $this->loadBlock($block->id, $block->status);
     }
 
     public function setMainTranslation(Block $block, string $mainLocale): Block
@@ -435,26 +542,17 @@ final class BlockHandler implements BlockHandlerInterface
     private function mapBlock(array $row, Block $parentBlock, array $parameters, array $translations): Block
     {
         $blockId = (int) $row['id'];
-        $storedIdentifier = (string) $row['definition_identifier'];
 
         [$identifier, $viewType, $itemViewType] = $this->identifierMap->getBlockDefinition(
-            $storedIdentifier,
+            (string) $row['definition_identifier'],
             (string) $row['view_type'],
             (string) ($row['item_view_type'] ?? ''),
         );
 
-        if (str_starts_with($storedIdentifier, 'exp_component_') && is_numeric($parameters['content'] ?? null)) {
-            $parameters['content'] = (string) $this->referenceResolver->resolveComponentContentId((int) $parameters['content']);
-        }
-
         $definition = $this->definitions->getBlockDefinition($identifier);
         $mainLocale = $parentBlock->mainLocale;
 
-        $blockParameters = [
-            $mainLocale => $definition !== null ?
-                $this->parameterNormalizer->normalize($definition, $parameters) :
-                $parameters,
-        ];
+        $blockParameters = [$mainLocale => $this->normalizeParameters($row, $definition, $parameters)];
 
         foreach ($translations as $languageCode => $translatedParameters) {
             $locale = $this->localeMapper->getLocale($languageCode);
@@ -500,6 +598,44 @@ final class BlockHandler implements BlockHandlerInterface
                 'availableLocales' => $availableLocales,
             ],
         );
+    }
+
+    /**
+     * Returns the values of the parameters in the main language, as the platform sees them.
+     *
+     * @param array<string, mixed> $row
+     * @param array<string, string|null> $parameters
+     *
+     * @return array<string, mixed>
+     */
+    private function normalizeParameters(array $row, ?BlockDefinitionInterface $definition, array $parameters): array
+    {
+        if (str_starts_with((string) $row['definition_identifier'], 'exp_component_') && is_numeric($parameters['content'] ?? null)) {
+            $parameters['content'] = (string) $this->referenceResolver->resolveComponentContentId((int) $parameters['content']);
+        }
+
+        return $definition !== null ? $this->parameterNormalizer->normalize($definition, $parameters) : $parameters;
+    }
+
+    /**
+     * Returns the row of the block if the block belongs to a draft.
+     *
+     * Blocks of a linked zone can be shown together with the blocks of the draft, but they belong to the published
+     * shared layout and must never be changed from another layout.
+     *
+     * @return array<string, mixed>
+     */
+    private function loadWritableRow(Block $block): array
+    {
+        $row = $block->id > 0 && $block->status === Value::STATUS_DRAFT ?
+            $this->gateway->loadBlock($block->id, Gateway::STATUS_DRAFT) :
+            null;
+
+        if ($row === null || (int) $row['layout_id'] !== $block->layoutId) {
+            throw ReadOnlyStorageException::cannotStore('only blocks which belong to the draft can be changed');
+        }
+
+        return $row;
     }
 
     /**

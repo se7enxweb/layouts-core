@@ -20,8 +20,8 @@ CREATE TABLE "explayouts_zone" (
   "identifier" text(255) NOT NULL DEFAULT '',
   "position" integer NOT NULL DEFAULT 0,
   "status" integer NOT NULL DEFAULT 1,
-  "linked_layout_id" integer NOT NULL DEFAULT 0,
-  "linked_zone_identifier" text(255) NOT NULL DEFAULT ''
+  "linked_layout_id" integer DEFAULT NULL,
+  "linked_zone_identifier" text(255) DEFAULT NULL
 );
 
 DROP TABLE IF EXISTS "explayouts_block";
@@ -57,7 +57,10 @@ CREATE TABLE "explayouts_block_parameter_translation" (
   "block_id" integer NOT NULL DEFAULT 0,
   "name" text(255) NOT NULL DEFAULT '',
   "language_code" text(255) NOT NULL DEFAULT '',
-  "value" text
+  "value" text,
+  "source_hash" text(40) NOT NULL DEFAULT '',
+  "outdated" integer NOT NULL DEFAULT 0,
+  "modified" integer NOT NULL DEFAULT 0
 );
 
 DROP TABLE IF EXISTS "explayouts_collection";

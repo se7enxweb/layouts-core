@@ -22,7 +22,7 @@ use function serialize;
 use function usort;
 
 /**
- * Reads the tables of Exponential Layouts. It never writes.
+ * Reads the tables of Exponential Layouts. It never writes, see LayoutWriter for that.
  *
  * Every row is selected with all of its columns, as older versions of the extension do not have all of them
  * (e.g. the UUID of the block).
@@ -329,6 +329,23 @@ final class Gateway
         }
 
         return $translations;
+    }
+
+    /**
+     * Returns all columns of the translations of block parameters.
+     *
+     * @param int[] $blockIds
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function loadBlockTranslationRows(array $blockIds): array
+    {
+        $translationRows = [];
+        foreach ($this->fetchByColumn('explayouts_block_parameter_translation', 'block_id', 'explayouts_block', $blockIds, 'id ASC') as $rows) {
+            $translationRows = [...$translationRows, ...$rows];
+        }
+
+        return $translationRows;
     }
 
     /**
