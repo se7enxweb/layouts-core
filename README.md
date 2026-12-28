@@ -73,6 +73,10 @@ log. The documentation of the extension describes the settings of both sides in
 [English](https://github.com/se7enxweb/explayouts/blob/main/doc/several-servers.md) and
 [German](https://github.com/se7enxweb/explayouts/blob/main/doc/several-servers.de.md).
 
+An item picked by hand for a list with a query keeps its position between the results. If the list ends before that
+position, the item follows the last result, as in Exponential. It is not repeated if the query finds it too. Layouts
+stored in `nglayouts_*` tables leave such an item out, as before.
+
 Blocks, query types and layout types which the application does not define do not break the page: such a block
 renders nothing, such a query finds nothing, and such a layout is shown with the `layout_2` layout type.
 
