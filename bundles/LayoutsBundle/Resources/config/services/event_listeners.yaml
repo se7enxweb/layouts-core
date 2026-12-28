@@ -63,6 +63,14 @@ services:
         tags:
             - { name: kernel.event_subscriber }
 
+    netgen_layouts.event_listener.http_cache.exponential_rules:
+        class: Netgen\Bundle\LayoutsBundle\EventListener\HttpCache\ExponentialRulesListener
+        arguments:
+            - "@netgen_layouts.persistence.storage_selector"
+            - "@?fos_http_cache.http.symfony_response_tagger"
+        tags:
+            - { name: kernel.event_subscriber }
+
     netgen_layouts.event_listener.context:
         class: Netgen\Bundle\LayoutsBundle\EventListener\ContextListener
         arguments:
