@@ -37,6 +37,12 @@
         {% endfor %}
     {% endblock %}
 
+    {% if nglayouts_admin.storageLimited %}
+        <link rel="stylesheet" href="{{ asset('limited-storage.css', 'nglayouts_admin_css') }}">
+        <meta name="nglayouts-storage-title" content="{{ 'storage.limited.title'|trans }}">
+        <meta name="nglayouts-storage-notice" content="{{ 'storage.limited.notice'|trans }}">
+    {% endif %}
+
     {{ nglayouts_template_plugin('app.stylesheets') }}
 </head>
 
@@ -69,6 +75,10 @@
             <script src="{{ asset('dev/js/netgen-layouts.js', 'nglayouts_app') }}" defer></script>
         {% else %}
             <script src="{{ asset('netgen-layouts.js', 'nglayouts_app_js') }}" defer></script>
+        {% endif %}
+
+        {% if nglayouts_admin.storageLimited %}
+            <script src="{{ asset('limited-storage.js', 'nglayouts_admin_js') }}" defer></script>
         {% endif %}
     {% endblock %}
 </body>

@@ -49,6 +49,8 @@ to be done in Exponential. Such a change is refused with
 `Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException` before anything is saved, and the administration
 interface shows the reason.
 
+The administration shows what is not available: such buttons are hidden or gray, and explain why.
+
 Exponential does not keep a previous version of a published layout, so there is nothing to restore after publishing.
 Publishing here does not start the publish events of Exponential. A layout for which a mapping is waiting in
 Exponential can therefore be published only there, and pages which Exponential itself has in its cache change when

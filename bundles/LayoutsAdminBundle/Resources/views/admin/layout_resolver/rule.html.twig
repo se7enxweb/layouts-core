@@ -10,9 +10,9 @@
     {% set target_type_identifier = 'null' %}
 {% endif %}
 
-{% set can_edit = is_granted('nglayouts:mapping:edit', { rule_group: rule.ruleGroupId.toString }) %}
-{% set can_activate = is_granted('nglayouts:mapping:activate', { rule_group: rule.ruleGroupId.toString }) %}
-{% set can_delete = is_granted('nglayouts:mapping:delete', { rule_group: rule.ruleGroupId.toString }) %}
+{% set can_edit = is_granted('nglayouts:mapping:edit', { rule_group: rule.ruleGroupId.toString }) and nglayouts_admin.supports('nglayouts:mapping:edit') %}
+{% set can_activate = is_granted('nglayouts:mapping:activate', { rule_group: rule.ruleGroupId.toString }) and nglayouts_admin.supports('nglayouts:mapping:activate') %}
+{% set can_delete = is_granted('nglayouts:mapping:delete', { rule_group: rule.ruleGroupId.toString }) and nglayouts_admin.supports('nglayouts:mapping:delete') %}
 
 <div class="nl-rule-content
     {% if not rule.enabled %}disabled{% endif %}"

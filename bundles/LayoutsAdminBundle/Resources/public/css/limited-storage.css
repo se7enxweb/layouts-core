@@ -1,0 +1,35 @@
+/* The layout editor when the layouts are stored by Exponential: actions which are not available look like it */
+.ngc .left-toolbar .js-open,
+.ngc .left-toolbar .js-layout-mapper,
+.ngc .collection-items[data-disabled='true'] {
+  opacity: .4;
+}
+
+.ngc .left-toolbar .js-open,
+.ngc .left-toolbar .js-layout-mapper,
+.ngc .collection-items[data-disabled='true'] *,
+.ngc .block-header {
+  cursor: default;
+}
+
+.ngc .block-header .handle,
+.ngc #trash {
+  display: none;
+}
+
+.ngc .right-sidebar :disabled {
+  cursor: not-allowed;
+  opacity: .5;
+}
+
+.ngc .right-sidebar .storage-notice {
+  margin-bottom: 1.25em;
+  font-size: .8125em;
+  line-height: 1.4;
+}
+
+.ngc .block-header .dropdown-menu .storage-notice {
+  padding: .5em 1em;
+  font-size: .75rem;
+  white-space: normal;
+}

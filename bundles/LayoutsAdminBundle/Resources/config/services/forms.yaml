@@ -3,6 +3,13 @@ parameters:
     netgen_layouts.forms.import_type.import_mode: "copy"
 
 services:
+    netgen_layouts.forms.extension.storage_capabilities:
+        class: Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension\StorageCapabilitiesExtension
+        arguments:
+            - "@netgen_layouts.persistence.storage_capabilities"
+        tags:
+            - { name: form.type_extension }
+
     netgen_layouts.forms.copy_rule_type:
         class: Netgen\Bundle\LayoutsAdminBundle\Form\Admin\Type\CopyRuleType
         arguments:

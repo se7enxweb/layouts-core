@@ -77,6 +77,31 @@ final class LayoutWriterTest extends TestCase
         self::assertFalse($layoutHandler->layoutExists(1, Value::STATUS_DRAFT));
     }
 
+    /**
+     * Newer versions of the extension can have columns which are not known here. Their values stay with the rows.
+     */
+    public function testColumnsOfNewerVersionsAreKept(): void
+    {
+        $tables = ['explayouts_layout' => 'description', 'explayouts_block' => 'config', 'explayouts_collection_item' => 'view_type'];
+        foreach ($tables as $table => $column) {
+            $this->databaseConnection->executeStatement('ALTER TABLE ' . $table . ' ADD COLUMN ' . $column . ' TEXT');
+            $this->databaseConnection->executeStatement('UPDATE ' . $table . ' SET ' . $column . " = 'kept'");
+        }
+
+        $layoutHandler = $this->createLayoutHandler();
+        $draft = $layoutHandler->createLayoutStatus($layoutHandler->loadLayout(1, Value::STATUS_PUBLISHED), Value::STATUS_DRAFT);
+        self::assertInstanceOf(LayoutPublishHandlerInterface::class, $layoutHandler);
+        self::assertNotNull($layoutHandler->publishLayout($draft));
+
+        foreach ($tables as $table => $column) {
+            self::assertSame(
+                ['kept'],
+                $this->databaseConnection->fetchFirstColumn('SELECT DISTINCT ' . $column . ' FROM ' . $table),
+                $table,
+            );
+        }
+    }
+
     public function testBlocksOfOtherLayoutsAreNotChanged(): void
     {
         $layoutHandler = $this->createLayoutHandler();

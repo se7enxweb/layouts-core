@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Netgen\Bundle\LayoutsAdminBundle\Templating\Twig;
 
+use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
+
 final class GlobalVariable
 {
     private string $pageLayoutTemplate;
 
-    public function __construct(string $defaultTemplate)
+    private ?StorageCapabilities $storageCapabilities;
+
+    public function __construct(string $defaultTemplate, ?StorageCapabilities $storageCapabilities = null)
     {
         $this->pageLayoutTemplate = $defaultTemplate;
+        $this->storageCapabilities = $storageCapabilities;
     }
 
     /**
@@ -27,5 +32,21 @@ final class GlobalVariable
     public function getPageLayoutTemplate(): string
     {
         return $this->pageLayoutTemplate;
+    }
+
+    /**
+     * Returns if some changes to layouts have to be made in Exponential, as it stores the layouts of the site.
+     */
+    public function isStorageLimited(): bool
+    {
+        return $this->storageCapabilities !== null && $this->storageCapabilities->isLimited();
+    }
+
+    /**
+     * Returns if the storage of the layouts supports the change, named as the permission which it needs.
+     */
+    public function supports(string $change): bool
+    {
+        return $this->storageCapabilities === null || $this->storageCapabilities->supports($change);
     }
 }

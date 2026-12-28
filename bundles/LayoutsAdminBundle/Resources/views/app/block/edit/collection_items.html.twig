@@ -15,7 +15,7 @@
         </a>
 
         <div class="collapse in" id="collapseItems">
-            <div class="collection-items" {% if block.locale != block.mainLocale %}data-disabled="true"{% endif %}>
+            <div class="collection-items" {% if block.locale != block.mainLocale or not nglayouts_admin.supports('nglayouts:collection:edit') %}data-disabled="true"{% endif %}>
                 <div class="value-type-wrapper">
                     <select class="js-browser-item-type">
                         {% for value_type in nglayouts.config.parameter('value_types')|filter(value_type => value_type.enabled and value_type.supportsManualItems) %}
