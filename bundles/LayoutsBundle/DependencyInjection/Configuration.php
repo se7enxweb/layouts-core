@@ -63,6 +63,7 @@ final class Configuration implements ConfigurationInterface
             new ConfigurationNode\ValueTypeNode(),
             new ConfigurationNode\DebugNode(),
             new ConfigurationNode\StorageNode(),
+            new ConfigurationNode\ExponentialChangeCheckUrlsNode(),
         ];
     }
 }

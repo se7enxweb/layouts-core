@@ -146,3 +146,19 @@ CREATE TABLE "ezcontentobject_tree" (
   "contentobject_id" integer NOT NULL DEFAULT 0,
   "remote_id" character varying(255) NOT NULL DEFAULT ''
 );
+
+DROP TABLE IF EXISTS "ezsite_data";
+
+CREATE TABLE "ezsite_data" (
+  "name" character varying(60) NOT NULL PRIMARY KEY,
+  "value" text NOT NULL
+);
+
+DROP TABLE IF EXISTS "ezpending_actions";
+
+CREATE TABLE "ezpending_actions" (
+  "id" serial NOT NULL PRIMARY KEY,
+  "action" character varying(64) NOT NULL DEFAULT '',
+  "created" integer DEFAULT NULL,
+  "param" text
+);
