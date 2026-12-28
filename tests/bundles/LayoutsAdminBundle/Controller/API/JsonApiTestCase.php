@@ -78,6 +78,14 @@ abstract class JsonApiTestCase extends BaseJsonApiTestCase
         return $this->databaseConnection;
     }
 
+    /**
+     * Updates the tables of Exponential to a version with settings of blocks and old versions of layouts.
+     */
+    protected function addExponentialSettings(): void
+    {
+        $this->executeStatements(__DIR__ . '/../../../../_fixtures/exponential/schema', 'settings');
+    }
+
     protected function mockQueryType(): void
     {
         $container = $this->client->getKernel()->getContainer();

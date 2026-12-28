@@ -6,9 +6,12 @@ namespace Netgen\Layouts\Persistence\Exponential\Handler;
 
 use Netgen\Layouts\Exception\NotFoundException;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
+use Netgen\Layouts\Persistence\Exponential\BlockSettings;
 use Netgen\Layouts\Persistence\Exponential\Definitions;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\IdentifierMap;
+use Netgen\Layouts\Persistence\Exponential\LayoutLoader;
+use Netgen\Layouts\Persistence\Exponential\LayoutWriter;
 use Netgen\Layouts\Persistence\Exponential\ParameterNormalizer;
 use Netgen\Layouts\Persistence\Exponential\ReferenceResolver;
 use Netgen\Layouts\Persistence\Exponential\UuidFactory;
@@ -28,6 +31,7 @@ use Netgen\Layouts\Persistence\Values\Collection\QueryTranslationUpdateStruct;
 use Netgen\Layouts\Persistence\Values\Collection\Slot;
 use Netgen\Layouts\Persistence\Values\Collection\SlotCreateStruct;
 use Netgen\Layouts\Persistence\Values\Collection\SlotUpdateStruct;
+use Netgen\Layouts\Persistence\Values\Value;
 use Ramsey\Uuid\UuidInterface;
 
 use function array_map;
@@ -87,13 +91,19 @@ final class CollectionHandler implements CollectionHandlerInterface
 
     private ReferenceResolver $referenceResolver;
 
+    private ?LayoutWriter $layoutWriter;
+
+    private BlockSettings $blockSettings;
+
     public function __construct(
         Gateway $gateway,
         BlockHandlerInterface $blockHandler,
         IdentifierMap $identifierMap,
         Definitions $definitions,
         ParameterNormalizer $parameterNormalizer,
-        ReferenceResolver $referenceResolver
+        ReferenceResolver $referenceResolver,
+        ?LayoutWriter $layoutWriter = null,
+        ?BlockSettings $blockSettings = null
     ) {
         $this->gateway = $gateway;
         $this->blockHandler = $blockHandler;
@@ -101,6 +111,8 @@ final class CollectionHandler implements CollectionHandlerInterface
         $this->definitions = $definitions;
         $this->parameterNormalizer = $parameterNormalizer;
         $this->referenceResolver = $referenceResolver;
+        $this->layoutWriter = $layoutWriter;
+        $this->blockSettings = $blockSettings ?? new BlockSettings($gateway);
     }
 
     public function loadCollection($collectionId, int $status): Collection
@@ -200,26 +212,36 @@ final class CollectionHandler implements CollectionHandlerInterface
             return [];
         }
 
+        $itemRows = $this->gateway->loadCollectionItems($collection->id);
+        $itemSettings = $this->blockSettings->getItemSettings(
+            $itemRows,
+            $this->gateway->loadBlockParameters([$collection->blockId])[$collection->blockId] ?? [],
+        );
+
         $items = [];
-        foreach ($this->gateway->loadCollectionItems($collection->id) as $row) {
+        foreach ($itemRows as $row) {
             // Other values are placeholders for content which does not have a location yet
             if ((int) $row['value_id'] <= 0 || !in_array($row['value_type'], self::LOCATION_VALUE_TYPES, true)) {
                 continue;
             }
 
+            $uuid = UuidFactory::create(UuidFactory::TYPE_ITEM, (int) $row['id']);
+            $settings = $itemSettings[(int) $row['id']];
+            $this->blockSettings->remember($uuid, $collection->status, $settings);
+
             $items[] = Item::fromArray(
                 [
                     'id' => (int) $row['id'],
-                    'uuid' => UuidFactory::create(UuidFactory::TYPE_ITEM, (int) $row['id']),
+                    'uuid' => $uuid,
                     'collectionId' => $collection->id,
                     'collectionUuid' => $collection->uuid,
                     // Items of a query stay at their position between the results of the query
                     'position' => $source['query_type'] !== null ? (int) $row['position'] : count($items),
                     'value' => (int) $row['value_id'],
                     'valueType' => self::ITEM_VALUE_TYPE,
-                    'viewType' => null,
+                    'viewType' => $this->getItemViewType($collection->blockId, (int) LayoutLoader::getExponentialStatus($collection->status), $settings['view_type']),
                     'status' => $collection->status,
-                    'config' => [],
+                    'config' => $settings['config'],
                 ],
             );
         }
@@ -344,7 +366,49 @@ final class CollectionHandler implements CollectionHandlerInterface
 
     public function updateItem(Item $item, ItemUpdateStruct $itemUpdateStruct): Item
     {
-        throw ReadOnlyStorageException::cannotWrite('updateItem');
+        $itemRow = isset($item->id) && $item->status === Value::STATUS_DRAFT ? $this->gateway->loadItem($item->id) : null;
+        $collectionRow = $itemRow !== null ? $this->gateway->loadCollection((int) $itemRow['collection_id']) : null;
+        $blockRow = $collectionRow !== null ? $this->gateway->loadBlock((int) $collectionRow['block_id'], Gateway::STATUS_DRAFT) : null;
+
+        if (
+            $this->layoutWriter === null
+            || $itemRow === null
+            || $blockRow === null
+            || !BlockSettings::isSupported($itemRow)
+            || !BlockSettings::isSupported($blockRow)
+        ) {
+            throw ReadOnlyStorageException::cannotWrite('updateItem');
+        }
+
+        $blockId = (int) $blockRow['id'];
+        $parameters = $this->gateway->loadBlockParameters([$blockId])[$blockId] ?? [];
+        $itemRows = $this->gateway->loadBlockItems($blockId);
+        $itemSettings = $this->blockSettings->getItemSettings($itemRows, $parameters);
+        $settings = $itemSettings[$item->id];
+
+        // A stored view type which cannot be used here is not shown, and must not be lost because of that
+        if ($itemUpdateStruct->viewType !== null && $itemUpdateStruct->viewType !== (string) $item->viewType) {
+            $settings['view_type'] = trim($itemUpdateStruct->viewType);
+        }
+
+        foreach ($itemUpdateStruct->config ?? [] as $configKey => $values) {
+            $storedValues = $settings['config'][$configKey] ?? null;
+            $settings['config'][$configKey] = $values + (is_array($storedValues) ? $storedValues : []);
+        }
+
+        if ($settings !== $itemSettings[$item->id]) {
+            $itemSettings[$item->id] = $settings;
+            $blockSettings = $this->blockSettings->getBlockSettings($blockRow, $parameters);
+
+            $this->layoutWriter->updateBlockSettings(
+                $blockRow,
+                $blockRow['config'] === null ? $this->blockSettings->getBlockColumns($blockSettings) : [],
+                [$item->id => $this->blockSettings->getItemColumns($settings)] + $this->blockSettings->getMissingItemColumns($itemRows, $itemSettings),
+                $this->blockSettings->createCopy($blockSettings, $itemRows, $itemSettings),
+            );
+        }
+
+        return $this->loadItem($item->id, $item->status);
     }
 
     public function moveItem(Item $item, int $position): Item
@@ -434,6 +498,26 @@ final class CollectionHandler implements CollectionHandlerInterface
         }
 
         return null;
+    }
+
+    /**
+     * Returns the view type of a single item, or null if it has none which can be used here.
+     */
+    private function getItemViewType(int $blockId, int $status, string $viewType): ?string
+    {
+        $blockRow = $viewType !== '' ? $this->gateway->loadBlock($blockId, $status) : null;
+        if ($blockRow === null) {
+            return null;
+        }
+
+        [, , $itemViewType] = $this->identifierMap->getBlockDefinition(
+            (string) $blockRow['definition_identifier'],
+            (string) $blockRow['view_type'],
+            $viewType,
+        );
+
+        // Another view type is returned if the block does not have this one here
+        return $itemViewType === $viewType ? $viewType : null;
     }
 
     private function findQuery(Collection $collection): ?Query
@@ -535,6 +619,7 @@ final class CollectionHandler implements CollectionHandlerInterface
         }
 
         $blockParameters = $this->gateway->loadBlockParameters([$blockId])[$blockId] ?? [];
+        unset($blockParameters[BlockSettings::PARAMETER]);
         $parentId = (int) ($blockParameters['parent_node_id'] ?? 0);
         $queryType = trim((string) ($blockParameters['query_type'] ?? ''));
 

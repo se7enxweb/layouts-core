@@ -11,14 +11,19 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use function array_column;
 use function array_fill_keys;
 use function array_filter;
+use function array_key_exists;
 use function array_slice;
+use function array_unique;
 use function array_values;
 use function count;
 use function in_array;
+use function is_array;
+use function json_decode;
 use function mb_strtolower;
 use function mb_strtoupper;
 use function method_exists;
 use function serialize;
+use function sort;
 use function usort;
 
 /**
@@ -39,7 +44,17 @@ final class Gateway
 
     public const STATUS_PUBLISHED = 2;
 
+    /**
+     * Status of the rows of old versions. Exponential does not have rows with this status in its tables.
+     */
+    public const STATUS_ARCHIVED = 3;
+
     private const SAVEPOINT = 'exponential_layouts';
+
+    /**
+     * Entry of the site data in which Exponential tells the settings which concern everyone who writes layouts.
+     */
+    private const SHARED_SETTINGS = 'explayouts_shared_settings';
 
     /**
      * Tables which older versions of the extension do not have.
@@ -63,6 +78,18 @@ final class Gateway
      * @var array<string, bool>
      */
     private array $tables = [];
+
+    /**
+     * IDs of the old versions which were chosen, by the identifier of the layout.
+     *
+     * @var array<string, int>
+     */
+    private array $usedVersionIds = [];
+
+    /**
+     * The old version which was read last.
+     */
+    private ?LayoutVersionRows $versionRows = null;
 
     public function __construct(Connection $connection, LayoutTypeFilter $layoutTypeFilter, ?RequestStack $requestStack = null)
     {
@@ -99,6 +126,8 @@ final class Gateway
     {
         $this->tables = [];
         $this->rowCache = null;
+        $this->usedVersionIds = [];
+        $this->versionRows = null;
     }
 
     /**
@@ -118,6 +147,10 @@ final class Gateway
      */
     public function loadLayout(int $layoutId): ?array
     {
+        if (LayoutVersionRows::isVersionRowId($layoutId)) {
+            return $this->findVersionRows('explayouts_layout', 'id', $layoutId)[0] ?? null;
+        }
+
         return $this->filterLayouts(
             $this->fetch('SELECT * FROM explayouts_layout WHERE id = ?', [$layoutId]),
         )[0] ?? null;
@@ -137,6 +170,104 @@ final class Gateway
     }
 
     /**
+     * Returns the old version of the published layout which was chosen, or the newest one.
+     *
+     * @param array<string, mixed> $publishedRow
+     *
+     * @return array<string, mixed>|null
+     */
+    public function loadArchivedLayout(array $publishedRow): ?array
+    {
+        $identifier = (string) $publishedRow['identifier'];
+        $versionId = $this->usedVersionIds[$identifier]
+            ?? $this->loadLayoutVersions($identifier, (int) $publishedRow['created'])[0]['id']
+            ?? null;
+
+        $versionRows = $versionId !== null ? $this->loadVersionRows((int) $versionId) : null;
+
+        return $versionRows !== null ? $this->loadLayout($versionRows->getLayoutId()) : null;
+    }
+
+    /**
+     * Uses the version instead of the newest one until the rows are read again.
+     */
+    public function useLayoutVersion(string $identifier, int $versionId): void
+    {
+        $this->usedVersionIds[$identifier] = $versionId;
+    }
+
+    /**
+     * Returns if the version of the extension keeps old versions of layouts.
+     */
+    public function hasLayoutVersions(): bool
+    {
+        return $this->hasTable('explayouts_layout_version');
+    }
+
+    /**
+     * Returns if the version of the extension has translations of blocks.
+     */
+    public function hasTranslationTable(): bool
+    {
+        return $this->hasTable('explayouts_block_parameter_translation');
+    }
+
+    /**
+     * Returns if the version of the extension has a description of layouts.
+     */
+    public function hasLayoutDescription(): bool
+    {
+        return array_key_exists('description', $this->fetchFromOptionalTable('explayouts_layout', 'SELECT * FROM explayouts_layout LIMIT 1')[0] ?? []);
+    }
+
+    /**
+     * Returns the old versions of the layout without their content, the newest one first.
+     *
+     * A layout can get the identifier of a deleted one, so the time at which it was created has to be the same too.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function loadLayoutVersions(string $identifier, int $created): array
+    {
+        return $this->fetchFromOptionalTable(
+            'explayouts_layout_version',
+            'SELECT id, layout_identifier, layout_created, version, layout_id, name, published, archived FROM explayouts_layout_version'
+            . ' WHERE layout_identifier = ? AND layout_created = ? ORDER BY version DESC',
+            [$identifier, $created],
+        );
+    }
+
+    /**
+     * Returns the content of the old version of a layout, or null if it cannot be read.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function loadLayoutVersionDocument(int $versionId): ?array
+    {
+        $row = $this->fetchFromOptionalTable(
+            'explayouts_layout_version',
+            'SELECT data FROM explayouts_layout_version WHERE id = ?',
+            [$versionId],
+        )[0] ?? null;
+
+        return $row !== null ? LayoutVersionRows::decode((string) $row['data']) : null;
+    }
+
+    /**
+     * Returns the settings of Exponential which concern everyone who writes layouts. They are empty if the version of
+     * the extension does not tell them.
+     *
+     * @return array<string, mixed>
+     */
+    public function loadSharedSettings(): array
+    {
+        $row = $this->fetchFromOptionalTable('ezsite_data', 'SELECT * FROM ezsite_data WHERE name = ?', [self::SHARED_SETTINGS])[0] ?? null;
+        $settings = json_decode((string) ($row['value'] ?? ''), true);
+
+        return is_array($settings) ? $settings : [];
+    }
+
+    /**
      * Returns the codes of languages to which any of the blocks of provided layouts is translated, by layout ID.
      *
      * @param int[] $layoutIds
@@ -145,8 +276,16 @@ final class Gateway
      */
     public function loadLayoutLanguages(array $layoutIds): array
     {
+        $languages = [];
+        foreach ($layoutIds as $index => $layoutId) {
+            if (LayoutVersionRows::isVersionRowId($layoutId)) {
+                $languages[$layoutId] = $this->loadVersionLanguages($layoutId);
+                unset($layoutIds[$index]);
+            }
+        }
+
         if (count($layoutIds) === 0) {
-            return [];
+            return $languages;
         }
 
         $rows = $this->fetchFromOptionalTable(
@@ -154,11 +293,10 @@ final class Gateway
             'SELECT DISTINCT b.layout_id, t.language_code FROM explayouts_block_parameter_translation t'
             . ' INNER JOIN explayouts_block b ON b.id = t.block_id'
             . ' WHERE b.layout_id IN (?) ORDER BY t.language_code ASC',
-            [$layoutIds],
+            [array_values($layoutIds)],
             [Connection::PARAM_INT_ARRAY],
         );
 
-        $languages = [];
         foreach ($rows as $row) {
             $languages[(int) $row['layout_id']][] = (string) $row['language_code'];
         }
@@ -173,6 +311,10 @@ final class Gateway
      */
     public function loadZones(int $layoutId, int $status): array
     {
+        if (LayoutVersionRows::isVersionRowId($layoutId)) {
+            return $this->findVersionRows('explayouts_zone', 'layout_id', $layoutId);
+        }
+
         $rows = $this->fetch(
             'SELECT * FROM explayouts_zone WHERE layout_id = ? AND status = ? ORDER BY position ASC, id ASC',
             [$layoutId, $status],
@@ -243,6 +385,13 @@ final class Gateway
      */
     public function loadBlockByUuid(string $uuid, int $status): ?array
     {
+        if ($status === self::STATUS_ARCHIVED) {
+            // The block can be in many versions, only the one in use is meant
+            return $this->versionRows !== null ?
+                $this->versionRows->find('explayouts_block', 'uuid', mb_strtolower($uuid))[0] ?? null :
+                null;
+        }
+
         $row = $this->fetch('SELECT * FROM explayouts_block LIMIT 1')[0] ?? [];
         if (!isset($row['uuid'])) {
             return null;
@@ -369,6 +518,10 @@ final class Gateway
      */
     public function loadItem(int $itemId): ?array
     {
+        if (LayoutVersionRows::isVersionRowId($itemId)) {
+            return $this->findVersionRows('explayouts_collection_item', 'id', $itemId)[0] ?? null;
+        }
+
         return $this->fetch('SELECT * FROM explayouts_collection_item WHERE id = ?', [$itemId])[0] ?? null;
     }
 
@@ -381,10 +534,29 @@ final class Gateway
     }
 
     /**
+     * Returns the items of all collections of the block, ordered by collection and position.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function loadBlockItems(int $blockId): array
+    {
+        $itemRows = [];
+        foreach ($this->fetchByColumn('explayouts_collection', 'block_id', 'explayouts_block', [$blockId], 'id ASC')[$blockId] as $collectionRow) {
+            $itemRows = [...$itemRows, ...$this->loadCollectionItems((int) $collectionRow['id'])];
+        }
+
+        return $itemRows;
+    }
+
+    /**
      * @return array<string, mixed>|null
      */
     public function loadQuery(int $queryId): ?array
     {
+        if (LayoutVersionRows::isVersionRowId($queryId)) {
+            return $this->findVersionRows('explayouts_collection_query', 'id', $queryId)[0] ?? null;
+        }
+
         return $this->fetch('SELECT * FROM explayouts_collection_query WHERE id = ?', [$queryId])[0] ?? null;
     }
 
@@ -575,6 +747,19 @@ final class Gateway
      */
     private function fetchByColumn(string $table, string $column, string $referencedTable, array $ids, string $order): array
     {
+        $versionRows = [];
+        foreach ($ids as $index => $id) {
+            if (LayoutVersionRows::isVersionRowId($id)) {
+                $versionRows[$id] = $this->findVersionRows($table, $column, $id);
+                unset($ids[$index]);
+            }
+        }
+
+        if (count($versionRows) > 0 && count($ids) === 0) {
+            return $versionRows;
+        }
+
+        $ids = array_values($ids);
         $rowCache = $this->getRowCache();
         $missingIds = $rowCache !== null ? $rowCache->getMissingIds($table, $column, $referencedTable, $ids) : $ids;
 
@@ -600,12 +785,54 @@ final class Gateway
             }
         }
 
-        $rowsById = [];
+        $rowsById = $versionRows;
         foreach ($ids as $id) {
             $rowsById[$id] = $fetchedRows[$id] ?? ($rowCache !== null ? $rowCache->getRows($table, $column, $id) : null) ?? [];
         }
 
         return $rowsById;
+    }
+
+    /**
+     * Returns the rows of the old version to which the ID belongs.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function findVersionRows(string $table, string $column, int $id): array
+    {
+        $versionRows = $this->loadVersionRows(LayoutVersionRows::getVersionId($id));
+
+        return $versionRows !== null ? $versionRows->find($table, $column, $id) : [];
+    }
+
+    private function loadVersionRows(int $versionId): ?LayoutVersionRows
+    {
+        if ($this->versionRows === null || LayoutVersionRows::getVersionId($this->versionRows->getLayoutId()) !== $versionId) {
+            $document = $this->loadLayoutVersionDocument($versionId);
+            $this->versionRows = $document !== null ? new LayoutVersionRows($versionId, $document) : null;
+        }
+
+        return $this->versionRows;
+    }
+
+    /**
+     * @return string[]
+     */
+    private function loadVersionLanguages(int $layoutId): array
+    {
+        $blockIds = array_column($this->findVersionRows('explayouts_block', 'layout_id', $layoutId), 'id');
+
+        $languages = array_values(array_unique(array_column($this->loadBlockTranslationRows($blockIds), 'language_code')));
+        sort($languages);
+
+        return $languages;
+    }
+
+    private function hasTable(string $table): bool
+    {
+        $this->fetchFromOptionalTable($table, 'SELECT id FROM ' . $table . ' LIMIT 1');
+
+        return $this->tables[$table];
     }
 
     /**

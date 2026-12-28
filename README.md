@@ -41,7 +41,9 @@ These layouts can be edited here in part. What works on `explayouts_*` tables:
 
 * creating a draft of a published layout, publishing it, and discarding it,
 * changing the name of the draft and of its blocks,
-* changing parameters of blocks in the main language of the layout.
+* changing parameters of blocks in the main language of the layout,
+* changing the description of the draft, when the database has a column for it,
+* looking at an old version of a layout and making it the draft again, when the database has a table for them.
 
 Each change is one database transaction, and the result is what Exponential stores for the same change. Everything
 else (adding, moving and deleting blocks, view types, block translations, collections, new layouts, mappings) has
@@ -51,7 +53,29 @@ interface shows the reason.
 
 The administration shows what is not available: such buttons are hidden or gray, and explain why.
 
-Exponential does not keep a previous version of a published layout, so there is nothing to restore after publishing.
+### Old versions of a layout
+
+With the extension `explayouts` 1.6 and its database update, Exponential keeps the version of a layout which a publish
+replaces, in the table `explayouts_layout_version`. A publish here does the same, in the same format, so both sides list
+and restore the versions of each other. *Old versions* in the menu of a layout lists them, shows each one and makes one
+the draft again; the site changes when that draft is published.
+
+How many versions are kept is set in Exponential (`explayouts.ini`, `[HistorySettings] KeepVersions`). Exponential
+writes the number to the database (row `explayouts_shared_settings` of `ezsite_data`), and the oldest versions are
+removed after a publish. Without that row nothing is removed here; the next publish in Exponential does it.
+
+### Visibility, page cache and languages of blocks
+
+The settings which 1.6 of the extension has for blocks and items are used on the page: hidden, shown between two times,
+the page not cached or cached for a limited time, and hidden in languages without a translation. The page is cached at
+most until the next scheduled change. The item view type is used when the block has it here as well.
+
+Settings which are not changed here are left exactly as they are, including those this application does not know. While
+servers with an older version of the extension use the same database (`[ExtraFieldSettings] OlderServers`), a change
+is also written to the copy which they pass on.
+
+Without the update of the database everything works as before: no versions are kept or listed, the description is
+empty and cannot be changed, and no settings are read.
 
 Exponential shows a layout which is published here within about two seconds, on each of its servers. One of them also
 activates the mappings which wait for the layout and starts the publish events. This needs a version of the extension

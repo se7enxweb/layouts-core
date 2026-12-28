@@ -33,6 +33,8 @@ final class StorageCapabilitiesTest extends TestCase
         self::assertFalse($capabilities->isLimited());
         self::assertTrue($capabilities->supports('nglayouts:block:add'));
         self::assertTrue($capabilities->supports('nglayouts:mapping:edit'));
+        self::assertTrue($capabilities->supports('nglayouts:layout:edit_description'));
+        self::assertFalse($capabilities->supports('nglayouts:layout:versions'));
     }
 
     /**
@@ -53,6 +55,8 @@ final class StorageCapabilitiesTest extends TestCase
             ['nglayouts:layout:clear_cache', true],
             ['nglayouts:block:edit', true],
             ['nglayouts:layout:add', false],
+            ['nglayouts:layout:edit_description', false],
+            ['nglayouts:layout:versions', false],
             ['nglayouts:layout:delete', false],
             ['nglayouts:block:add', false],
             ['nglayouts:block:delete', false],
@@ -65,6 +69,6 @@ final class StorageCapabilitiesTest extends TestCase
 
     private function createCapabilities(string $storage): StorageCapabilities
     {
-        return new StorageCapabilities(new StorageSelector($this->gateway, $storage));
+        return new StorageCapabilities(new StorageSelector($this->gateway, $storage), $this->gateway);
     }
 }

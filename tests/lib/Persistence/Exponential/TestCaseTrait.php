@@ -26,6 +26,7 @@ use Netgen\Layouts\Parameters\CompoundParameterDefinition;
 use Netgen\Layouts\Parameters\ParameterDefinition;
 use Netgen\Layouts\Parameters\ParameterType;
 use Netgen\Layouts\Parameters\ParameterType\ItemLink\RemoteIdConverter;
+use Netgen\Layouts\Persistence\Exponential\BlockSettings;
 use Netgen\Layouts\Persistence\Exponential\ChangeNotifier;
 use Netgen\Layouts\Persistence\Exponential\Definitions;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
@@ -36,6 +37,7 @@ use Netgen\Layouts\Persistence\Exponential\Handler\LayoutResolverHandler;
 use Netgen\Layouts\Persistence\Exponential\IdentifierMap;
 use Netgen\Layouts\Persistence\Exponential\LayoutLoader;
 use Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter;
+use Netgen\Layouts\Persistence\Exponential\LayoutVersions;
 use Netgen\Layouts\Persistence\Exponential\LayoutWriter;
 use Netgen\Layouts\Persistence\Exponential\LocaleMapper;
 use Netgen\Layouts\Persistence\Exponential\ParameterDenormalizer;
@@ -87,6 +89,10 @@ trait TestCaseTrait
 
     private LayoutWriter $layoutWriter;
 
+    private LayoutVersions $layoutVersions;
+
+    private BlockSettings $blockSettings;
+
     private Container $registries;
 
     private function createExponentialDatabase(): void
@@ -112,7 +118,18 @@ trait TestCaseTrait
         );
         $this->parameterNormalizer = new ParameterNormalizer($this->referenceResolver);
         $this->changeNotifier = new ChangeNotifier($this->databaseConnection, $this->gateway);
-        $this->layoutWriter = new LayoutWriter($this->databaseConnection, $this->gateway, $this->changeNotifier);
+        $this->layoutVersions = new LayoutVersions($this->databaseConnection, $this->gateway);
+        $this->layoutWriter = new LayoutWriter($this->databaseConnection, $this->gateway, $this->changeNotifier, $this->layoutVersions);
+        $this->blockSettings = new BlockSettings($this->gateway);
+    }
+
+    /**
+     * Updates the tables to the version of the extension which has settings of blocks and old versions of layouts.
+     */
+    private function addExponentialSettings(): void
+    {
+        $this->executeStatements(__DIR__ . '/../../../_fixtures/exponential/schema', 'settings');
+        $this->gateway->reset();
     }
 
     /**
@@ -124,6 +141,7 @@ trait TestCaseTrait
             $this->databaseConnection->executeStatement('DROP TABLE IF EXISTS ' . $tableName);
         }
 
+        $this->databaseConnection->executeStatement('DROP TABLE IF EXISTS explayouts_layout_version');
         $this->closeDatabase();
     }
 
@@ -172,6 +190,7 @@ trait TestCaseTrait
             $this->localeMapper,
             $this->layoutWriter,
             new ParameterDenormalizer($this->parameterNormalizer),
+            $this->blockSettings,
         );
     }
 
@@ -184,6 +203,8 @@ trait TestCaseTrait
             $this->definitions,
             $this->parameterNormalizer,
             $this->referenceResolver,
+            $this->layoutWriter,
+            $this->blockSettings,
         );
     }
 

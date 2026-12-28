@@ -9,6 +9,7 @@ use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\IdentifierMap;
 use Netgen\Layouts\Persistence\Exponential\LayoutLoader;
+use Netgen\Layouts\Persistence\Exponential\LayoutVersionRows;
 use Netgen\Layouts\Persistence\Exponential\LayoutWriter;
 use Netgen\Layouts\Persistence\Exponential\UuidFactory;
 use Netgen\Layouts\Persistence\Handler\LayoutHandlerInterface;
@@ -24,6 +25,7 @@ use Netgen\Layouts\Persistence\Values\Value;
 use Ramsey\Uuid\UuidInterface;
 
 use function array_filter;
+use function array_key_exists;
 use function array_slice;
 use function array_values;
 use function count;
@@ -34,7 +36,8 @@ use function trim;
 /**
  * Reads the layouts made in Exponential Layouts from its own tables.
  *
- * A draft can be made from a published layout, renamed, published and discarded. Other changes are refused.
+ * A draft can be made from a published layout or from an old version of it, renamed, published and discarded. Other
+ * changes are refused.
  */
 final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandlerInterface
 {
@@ -184,18 +187,19 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
             throw ReadOnlyStorageException::cannotStore('only drafts can be changed');
         }
 
-        if (trim($layoutUpdateStruct->description ?? '') !== '') {
+        $draftRow = $this->loadLayoutRow($layout->id, Value::STATUS_DRAFT);
+        $hasDescription = array_key_exists('description', $draftRow);
+
+        if (!$hasDescription && trim($layoutUpdateStruct->description ?? '') !== '') {
             throw ReadOnlyStorageException::cannotStore('layouts do not have a description there');
         }
-
-        $draftRow = $this->loadLayoutRow($layout->id, Value::STATUS_DRAFT);
 
         $this->getLayoutWriter()->updateLayout(
             (int) $draftRow['id'],
             [
                 'name' => trim($layoutUpdateStruct->name ?? (string) $draftRow['name']),
                 'modified' => $layoutUpdateStruct->modified ?? time(),
-            ],
+            ] + ($hasDescription && $layoutUpdateStruct->description !== null ? ['description' => trim($layoutUpdateStruct->description)] : []),
         );
 
         return $this->loadLayout((int) $draftRow['id'], Value::STATUS_DRAFT);
@@ -218,7 +222,7 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
 
     public function createLayoutStatus(Layout $layout, int $newStatus): Layout
     {
-        if ($layout->status !== Value::STATUS_PUBLISHED || $newStatus !== Value::STATUS_DRAFT) {
+        if (!in_array($layout->status, [Value::STATUS_PUBLISHED, Value::STATUS_ARCHIVED], true) || $newStatus !== Value::STATUS_DRAFT) {
             throw ReadOnlyStorageException::cannotStore('only a draft of a published layout can be created');
         }
 
@@ -226,7 +230,20 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
             throw ReadOnlyStorageException::cannotStore('the layout already has a draft');
         }
 
-        $this->getLayoutWriter()->createDraft($this->loadLayoutRow($layout->id, Value::STATUS_PUBLISHED));
+        $publishedRow = $this->loadLayoutRow($layout->id, Value::STATUS_PUBLISHED);
+
+        if ($layout->status === Value::STATUS_ARCHIVED) {
+            $document = $this->gateway->loadLayoutVersionDocument(LayoutVersionRows::getVersionId($layout->id));
+            if ($document === null) {
+                throw new NotFoundException('layout', $layout->uuid);
+            }
+
+            $this->getLayoutWriter()->restoreVersion($document, $publishedRow);
+
+            return $this->loadLayout((int) $publishedRow['id'], Value::STATUS_DRAFT);
+        }
+
+        $this->getLayoutWriter()->createDraft($publishedRow);
 
         return $this->loadLayout($layout->id, Value::STATUS_DRAFT);
     }

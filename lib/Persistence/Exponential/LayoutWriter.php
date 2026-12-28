@@ -18,6 +18,7 @@ use function array_map;
 use function array_values;
 use function count;
 use function implode;
+use function max;
 use function sprintf;
 use function time;
 
@@ -27,7 +28,7 @@ use function time;
  * - The draft is a layout row of its own, with the identifier of the published layout and an ID of its own. Publishing
  *   replaces the content of the published row, which keeps its ID, as rules and linked zones refer to it.
  * - The rows of zones, blocks and collections are copied under new IDs. Blocks keep their UUID.
- * - There are no archived layouts.
+ * - The version which a publish replaces is kept in a table of its own, see LayoutVersions.
  *
  * Rows are copied with all of their columns, as other versions of the extension can have other columns. Every method
  * runs in the transaction which is active, or in one of its own.
@@ -44,11 +45,18 @@ final class LayoutWriter
 
     private ChangeNotifier $changeNotifier;
 
-    public function __construct(Connection $connection, Gateway $gateway, ?ChangeNotifier $changeNotifier = null)
-    {
+    private LayoutVersions $layoutVersions;
+
+    public function __construct(
+        Connection $connection,
+        Gateway $gateway,
+        ?ChangeNotifier $changeNotifier = null,
+        ?LayoutVersions $layoutVersions = null
+    ) {
         $this->connection = $connection;
         $this->gateway = $gateway;
         $this->changeNotifier = $changeNotifier ?? new ChangeNotifier($connection, $gateway);
+        $this->layoutVersions = $layoutVersions ?? new LayoutVersions($connection, $gateway);
     }
 
     /**
@@ -91,8 +99,15 @@ final class LayoutWriter
                     return;
                 }
 
+                $this->layoutVersions->keep((int) $publishedRow['id']);
+
                 $values = $draftRow;
                 unset($values['id'], $values['identifier'], $values['created']);
+
+                // A draft made by an older version of the extension does not know the description
+                if (!isset($values['description'])) {
+                    unset($values['description']);
+                }
 
                 $this->connection->update(
                     'explayouts_layout',
@@ -103,6 +118,71 @@ final class LayoutWriter
                 $this->deleteContent($publishedRow);
                 $this->copyContent($zoneRows, $blockRows, (int) $publishedRow['id'], Gateway::STATUS_PUBLISHED);
                 $this->deleteDraft($draftRow);
+            },
+        );
+    }
+
+    /**
+     * Makes a draft from an old version of the published layout, which must not have a draft.
+     *
+     * The name and if the layout is shared stay as they are now, since other layouts can already have the name or can
+     * use the zones. A link to a zone which does not exist any more is left out.
+     *
+     * @param array<string, mixed> $document Content of the version
+     * @param array<string, mixed> $publishedRow
+     */
+    public function restoreVersion(array $document, array $publishedRow): void
+    {
+        $this->write(
+            function () use ($document, $publishedRow): void {
+                $this->lockLayout((int) $publishedRow['id']);
+
+                $draftId = $this->insertCopy(
+                    'explayouts_layout',
+                    $document['layout'],
+                    [
+                        'identifier' => $publishedRow['identifier'],
+                        'name' => $publishedRow['name'],
+                        'shared' => $publishedRow['shared'] ?? 0,
+                        'created' => $publishedRow['created'],
+                        'modified' => time(),
+                        'status' => Gateway::STATUS_DRAFT,
+                    ],
+                );
+
+                $newIds = ['layout' => [(int) $document['layout']['id'] => $draftId]];
+                foreach (LayoutVersionRows::PARTS as $part => [$table, $column, $parentPart]) {
+                    $rows = $part === 'blocks' ? $this->sortByParent($document[$part]) : $document[$part];
+
+                    if ($part === 'block_translations' && !$this->gateway->hasTranslationTable()) {
+                        $rows = [];
+                    }
+
+                    foreach ($rows as $row) {
+                        // Rows which belong to nothing are left out
+                        $parentId = $newIds[$parentPart][(int) $row[$column]] ?? null;
+                        $containerId = $part === 'blocks' && (int) $row['parent_id'] > 0 ? $newIds['blocks'][(int) $row['parent_id']] ?? null : 0;
+                        if ($parentId === null || $containerId === null) {
+                            continue;
+                        }
+
+                        $values = [$column => $parentId];
+
+                        if ($part === 'zones' && !$this->isLinkValid($row)) {
+                            $values += ['linked_layout_id' => null, 'linked_zone_identifier' => null];
+                        }
+
+                        if ($part === 'blocks') {
+                            $values += ['layout_id' => $draftId, 'parent_id' => $containerId];
+                        }
+
+                        if (isset($row['status'])) {
+                            $values['status'] = Gateway::STATUS_DRAFT;
+                        }
+
+                        $newIds[$part][(int) $row['id']] = $this->insertCopy($table, $row, $values);
+                    }
+                }
             },
         );
     }
@@ -172,6 +252,36 @@ final class LayoutWriter
                         throw ReadOnlyStorageException::cannotStore(sprintf('the database cannot hold the value of "%s"', $name));
                     }
                 }
+            },
+        );
+    }
+
+    /**
+     * Stores the settings of a block and of its items, together with the copy for older versions of the extension.
+     *
+     * @param array<string, mixed> $blockRow
+     * @param array<string, mixed> $values
+     * @param array<int, array<string, mixed>> $itemValues Values by the ID of the item
+     * @param string|null $copy The copy, or null if there must not be one
+     */
+    public function updateBlockSettings(array $blockRow, array $values, array $itemValues, ?string $copy): void
+    {
+        $this->write(
+            function () use ($blockRow, $values, $itemValues, $copy): void {
+                $blockId = (int) $blockRow['id'];
+                $this->lockLayout((int) $blockRow['layout_id']);
+
+                if (count($values) > 0) {
+                    $this->updateRow('explayouts_block', $blockId, $values);
+                }
+
+                foreach ($itemValues as $itemId => $columns) {
+                    $this->updateRow('explayouts_collection_item', $itemId, $columns);
+                }
+
+                $copy !== null ?
+                    $this->updateBlockParameters($blockRow, [BlockSettings::PARAMETER => $copy]) :
+                    $this->connection->delete('explayouts_block_parameter', ['block_id' => $blockId, 'name' => BlockSettings::PARAMETER]);
             },
         );
     }
@@ -250,6 +360,50 @@ final class LayoutWriter
                 $this->connection->update($table, ['status' => Gateway::STATUS_PUBLISHED], ['id' => $id]);
             }
         }
+    }
+
+    /**
+     * Returns if the zone is not linked, or linked to a zone of a layout which is published and shared.
+     *
+     * @param array<string, mixed> $zoneRow
+     */
+    private function isLinkValid(array $zoneRow): bool
+    {
+        $layoutId = (int) ($zoneRow['linked_layout_id'] ?? 0);
+        $zoneIdentifier = (string) ($zoneRow['linked_zone_identifier'] ?? '');
+        if ($layoutId <= 0 || $zoneIdentifier === '') {
+            return true;
+        }
+
+        $layoutRow = $this->fetchRows('explayouts_layout', 'id', [$layoutId])[0] ?? null;
+
+        return $layoutRow !== null
+            && (int) $layoutRow['status'] === Gateway::STATUS_PUBLISHED
+            && (bool) ($layoutRow['shared'] ?? false)
+            && $this->gateway->loadLayoutZone($layoutId, $zoneIdentifier, Gateway::STATUS_PUBLISHED) !== null;
+    }
+
+    /**
+     * Returns the blocks with every container before the blocks which are in it. Blocks without their container are
+     * left out.
+     *
+     * @param array<int, array<string, mixed>> $blockRows
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function sortByParent(array $blockRows): array
+    {
+        $childRows = [];
+        foreach ($blockRows as $blockRow) {
+            $childRows[max(0, (int) $blockRow['parent_id'])][] = $blockRow;
+        }
+
+        $sortedRows = $childRows[0] ?? [];
+        for ($i = 0; $i < count($sortedRows); ++$i) {
+            $sortedRows = [...$sortedRows, ...$childRows[(int) $sortedRows[$i]['id']] ?? []];
+        }
+
+        return $sortedRows;
     }
 
     /**
