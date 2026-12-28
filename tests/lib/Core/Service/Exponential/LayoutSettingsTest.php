@@ -610,7 +610,7 @@ final class LayoutSettingsTest extends CoreTestCase
      */
     private function describeLayout(Layout $layout, bool $withNames = true): array
     {
-        $describe = function ($blocks) use (&$describe, $withNames): array {
+        $describe = static function ($blocks) use (&$describe, $withNames): array {
             $description = [];
             foreach ($blocks as $block) {
                 $children = [];
