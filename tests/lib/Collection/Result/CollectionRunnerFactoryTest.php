@@ -24,9 +24,6 @@ use const PHP_INT_MAX;
 
 final class CollectionRunnerFactoryTest extends TestCase
 {
-    /**
-     * @var \Netgen\Layouts\Item\CmsItemBuilderInterface&\PHPUnit\Framework\MockObject\MockObject
-     */
     private MockObject $cmsItemBuilderMock;
 
     private CollectionRunnerFactory $factory;
@@ -53,8 +50,6 @@ final class CollectionRunnerFactoryTest extends TestCase
     /**
      * @covers \Netgen\Layouts\Collection\Result\CollectionRunnerFactory::__construct
      * @covers \Netgen\Layouts\Collection\Result\CollectionRunnerFactory::getCollectionRunner
-     *
-     * @param class-string $runnerClass
      *
      * @dataProvider storageDataProvider
      */
