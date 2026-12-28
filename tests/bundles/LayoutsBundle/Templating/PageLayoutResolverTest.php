@@ -27,7 +27,7 @@ final class PageLayoutResolverTest extends TestCase
     public function testResolvePageLayoutThrowsRuntimeException(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Base page layout not specified. To render the page with Netgen Layouts, specify the base page layout with "netgen_layouts.pagelayout" semantic config.');
+        $this->expectExceptionMessage('Base page layout not specified. To render the page with Exponential Platform Layouts, specify the base page layout with "netgen_layouts.pagelayout" semantic config.');
 
         $resolver = new PageLayoutResolver('');
         $resolver->resolvePageLayout();
