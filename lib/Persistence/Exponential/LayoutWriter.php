@@ -44,11 +44,11 @@ final class LayoutWriter
 
     private ChangeNotifier $changeNotifier;
 
-    public function __construct(Connection $connection, Gateway $gateway, ChangeNotifier $changeNotifier)
+    public function __construct(Connection $connection, Gateway $gateway, ?ChangeNotifier $changeNotifier = null)
     {
         $this->connection = $connection;
         $this->gateway = $gateway;
-        $this->changeNotifier = $changeNotifier;
+        $this->changeNotifier = $changeNotifier ?? new ChangeNotifier($connection, $gateway);
     }
 
     /**
