@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Netgen\Bundle\LayoutsAdminBundle\Tests\Form\App\Extension;
 
 use Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension\StorageCapabilitiesExtension;
-use Netgen\Layouts\API\Values\Block\Block;
+use Netgen\Layouts\API\Values\Collection\Query;
+use Netgen\Layouts\Collection\QueryType\QueryType;
 use Netgen\Layouts\Layout\Form\EditType as LayoutEditType;
 use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
 use Netgen\Layouts\Persistence\Storage\StorageSelector;
@@ -36,7 +37,7 @@ final class StorageCapabilitiesExtensionTest extends TestCase
 
     public function testPlatformStorageDisablesNothing(): void
     {
-        $builder = $this->buildForm(StorageSelector::STORAGE_PLATFORM, ['query' => 'query']);
+        $builder = $this->buildForm(StorageSelector::STORAGE_PLATFORM, ['query' => $this->createQuery('ibexa_content_tags')]);
 
         foreach (['name', 'description', 'view_type', 'item_view_type', 'offset', 'limit', 'parameters'] as $field) {
             self::assertFalse($builder->get($field)->getDisabled(), $field);
@@ -45,26 +46,24 @@ final class StorageCapabilitiesExtensionTest extends TestCase
 
     public function testFieldsWhichExponentialCannotStoreAreDisabled(): void
     {
-        $builder = $this->buildForm(StorageSelector::STORAGE_EXPONENTIAL, ['block' => $this->createBlock('en')]);
+        $builder = $this->buildForm(StorageSelector::STORAGE_EXPONENTIAL, []);
 
-        foreach (['description', 'view_type', 'item_view_type', 'offset', 'limit'] as $field) {
-            self::assertTrue($builder->get($field)->getDisabled(), $field);
+        self::assertTrue($builder->get('description')->getDisabled());
+
+        foreach (['name', 'view_type', 'offset', 'limit'] as $field) {
+            self::assertFalse($builder->get($field)->getDisabled(), $field);
         }
 
-        self::assertFalse($builder->get('name')->getDisabled());
         self::assertFalse($builder->get('parameters')->get('title')->getDisabled());
     }
 
-    public function testQueryParametersAreDisabled(): void
+    public function testParametersOfQueriesWhichExponentialDoesNotRunAreDisabled(): void
     {
-        $builder = $this->buildForm(StorageSelector::STORAGE_EXPONENTIAL, ['query' => 'query']);
+        $builder = $this->buildForm(StorageSelector::STORAGE_EXPONENTIAL, ['query' => $this->createQuery('ibexa_content_search')]);
 
-        self::assertTrue($builder->get('parameters')->get('title')->getDisabled());
-    }
+        self::assertFalse($builder->get('parameters')->get('title')->getDisabled());
 
-    public function testParametersOfTranslationsAreDisabled(): void
-    {
-        $builder = $this->buildForm(StorageSelector::STORAGE_EXPONENTIAL, ['block' => $this->createBlock('hr')]);
+        $builder = $this->buildForm(StorageSelector::STORAGE_EXPONENTIAL, ['query' => $this->createQuery('ibexa_content_tags')]);
 
         self::assertTrue($builder->get('parameters')->get('title')->getDisabled());
     }
@@ -72,10 +71,20 @@ final class StorageCapabilitiesExtensionTest extends TestCase
     public function testDisabledFieldKeepsItsValue(): void
     {
         $form = $this->buildForm(StorageSelector::STORAGE_EXPONENTIAL, [])->getForm();
-        $form->submit(['name' => 'New name', 'view_type' => 'new']);
+        $form->submit(['name' => 'New name', 'description' => 'new']);
 
         self::assertSame('New name', $form->getData()['name']);
-        self::assertSame('old', $form->getData()['view_type']);
+        self::assertSame('old', $form->getData()['description']);
+    }
+
+    public function testParametersWithASingleValueInExponentialAreDisabled(): void
+    {
+        $parameters = $this->buildForm(StorageSelector::STORAGE_EXPONENTIAL, ['query' => $this->createQuery('content_by_topic')])->get('parameters');
+
+        self::assertTrue($parameters->get('query_type')->getDisabled());
+        self::assertTrue($parameters->get('use_current_location')->get('_self')->getDisabled());
+        self::assertFalse($parameters->get('use_current_location')->get('parent_location_id')->getDisabled());
+        self::assertFalse($parameters->get('title')->getDisabled());
     }
 
     /**
@@ -103,9 +112,9 @@ final class StorageCapabilitiesExtensionTest extends TestCase
         self::assertSame(StorageCapabilitiesExtension::getExtendedTypes(), $extendedTypes);
     }
 
-    private function createBlock(string $locale): Block
+    private function createQuery(string $type): Query
     {
-        return Block::fromArray(['locale' => $locale, 'mainLocale' => 'en']);
+        return Query::fromArray(['queryType' => QueryType::fromArray(['type' => $type])]);
     }
 
     /**
@@ -113,12 +122,21 @@ final class StorageCapabilitiesExtensionTest extends TestCase
      */
     private function buildForm(string $storage, array $options): FormBuilderInterface
     {
-        $builder = Forms::createFormFactory()->createBuilder(FormType::class, ['name' => 'Name', 'view_type' => 'old']);
+        $builder = Forms::createFormFactory()->createBuilder(FormType::class, ['name' => 'Name', 'description' => 'old']);
         foreach (['name', 'description', 'view_type', 'item_view_type', 'offset', 'limit'] as $field) {
             $builder->add($field, TextType::class);
         }
 
-        $builder->add($builder->create('parameters', FormType::class)->add('title', TextType::class));
+        $builder->add(
+            $builder->create('parameters', FormType::class)
+                ->add('title', TextType::class)
+                ->add('query_type', TextType::class)
+                ->add(
+                    $builder->create('use_current_location', FormType::class)
+                        ->add('_self', TextType::class)
+                        ->add('parent_location_id', TextType::class),
+                ),
+        );
 
         $extension = new StorageCapabilitiesExtension(
             new StorageCapabilities(new StorageSelector($this->gateway, $storage)),

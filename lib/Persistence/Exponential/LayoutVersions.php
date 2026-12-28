@@ -170,7 +170,7 @@ final class LayoutVersions
         foreach (LayoutVersionRows::PARTS as $part => [$table, $column, $parentPart]) {
             $document[$part] = [];
 
-            if ($part !== 'block_translations' || $this->gateway->hasTranslationTable()) {
+            if ($part !== 'block_translations' || $this->gateway->hasBlockTranslations()) {
                 foreach ($this->fetchRows($table, $column, $ids[$parentPart] ?? []) as $row) {
                     if (!in_array($part, ['zones', 'blocks'], true) || $row['status'] === $layoutRow['status']) {
                         $document[$part][] = $row;

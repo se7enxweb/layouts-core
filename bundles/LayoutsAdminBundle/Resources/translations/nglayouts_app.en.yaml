@@ -32,7 +32,6 @@ block.notice.invalid_block: 'This block is invalid. You can remove it from the l
 block.invalid_block: 'Invalid block'
 
 storage.limited.title: 'Not available here'
-storage.limited.notice: 'The layouts of this site are stored by Exponential Layouts. Blocks are added, moved, copied and deleted, zones are linked, and items of blocks are selected in Exponential.'
+storage.limited.notice: 'The layouts of this site are stored by Exponential Layouts. Zones are linked to shared layouts in Exponential.'
 storage.limited.block_notice: 'The layouts of this site are stored by Exponential Layouts. Grayed out settings can only be changed in Exponential.'
-storage.limited.translation_notice: 'The layouts of this site are stored by Exponential Layouts. Translations of blocks can only be changed in Exponential.'
-storage.limited.block_menu: 'Blocks are copied, deleted and reverted in Exponential.'
+storage.limited.translation_notice: 'The layouts of this site are stored by Exponential Layouts. Without a translation, a text is shown in the main language.'

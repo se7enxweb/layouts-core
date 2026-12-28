@@ -13,12 +13,16 @@ use Ramsey\Uuid\Uuid;
 use function array_chunk;
 use function array_column;
 use function array_fill;
+use function array_filter;
+use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
 use function implode;
+use function json_encode;
 use function max;
+use function sha1;
 use function sprintf;
 use function time;
 
@@ -154,7 +158,7 @@ final class LayoutWriter
                 foreach (LayoutVersionRows::PARTS as $part => [$table, $column, $parentPart]) {
                     $rows = $part === 'blocks' ? $this->sortByParent($document[$part]) : $document[$part];
 
-                    if ($part === 'block_translations' && !$this->gateway->hasTranslationTable()) {
+                    if ($part === 'block_translations' && !$this->gateway->hasBlockTranslations()) {
                         $rows = [];
                     }
 
@@ -287,6 +291,258 @@ final class LayoutWriter
     }
 
     /**
+     * Makes changes to the blocks of the layout while nobody else can change it. What the changes depend on has to be
+     * read inside of the closure, as others can change the layout before that.
+     *
+     * @param \Closure(): void $changes
+     */
+    public function changeBlocks(int $layoutId, Closure $changes): void
+    {
+        $this->write(
+            function () use ($layoutId, $changes): void {
+                $this->lockLayout($layoutId);
+                $this->gateway->reset();
+
+                $changes();
+            },
+        );
+    }
+
+    /**
+     * Creates a block of the draft and returns its ID.
+     *
+     * @param array<string, mixed> $values
+     * @param array<string, string> $parameters
+     */
+    public function createBlock(array $values, array $parameters): int
+    {
+        if ($this->hasUuids()) {
+            $values['uuid'] = Uuid::uuid4()->toString();
+        }
+
+        $blockId = $this->insertCopy('explayouts_block', ['status' => Gateway::STATUS_DRAFT, 'position' => 0] + $values, []);
+        $this->checkRow('explayouts_block', $blockId, $values);
+        $this->updateBlockParameters(['id' => $blockId, 'layout_id' => $values['layout_id']], $parameters);
+
+        return $blockId;
+    }
+
+    /**
+     * Copies the block with everything it has, also with the blocks which are in it, and returns the ID of the copy.
+     * The copies are blocks of their own.
+     *
+     * @param array<string, mixed> $blockRow
+     * @param array<string, mixed> $values Zone, parent and placeholder of the copy
+     */
+    public function copyBlock(array $blockRow, array $values): int
+    {
+        $blockIds = [];
+        foreach ($this->loadSubtrees([$blockRow], (int) $blockRow['status']) as $row) {
+            $rowValues = count($blockIds) === 0 ?
+                $values :
+                ['zone_id' => $values['zone_id'], 'parent_id' => $blockIds[(int) $row['parent_id']]];
+
+            if (isset($row['uuid'])) {
+                $rowValues['uuid'] = Uuid::uuid4()->toString();
+            }
+
+            $blockIds[(int) $row['id']] = $this->insertCopy('explayouts_block', $row, $rowValues);
+        }
+
+        $this->copyBlockData($blockIds, (int) $blockRow['status']);
+
+        return $blockIds[(int) $blockRow['id']];
+    }
+
+    /**
+     * Moves the block, and the blocks which are in it.
+     *
+     * @param array<string, mixed> $blockRow
+     * @param array<string, mixed> $values Zone, parent and placeholder of the block
+     */
+    public function moveBlock(array $blockRow, array $values): void
+    {
+        foreach (array_keys($this->loadSubtrees([$blockRow], (int) $blockRow['status'])) as $blockId) {
+            $this->connection->update(
+                'explayouts_block',
+                $blockId === (int) $blockRow['id'] ? $values : ['zone_id' => $values['zone_id']],
+                ['id' => $blockId],
+            );
+        }
+    }
+
+    /**
+     * Deletes the block with everything it has, also with the blocks which are in it.
+     *
+     * @param array<string, mixed> $blockRow
+     */
+    public function deleteBlock(array $blockRow): void
+    {
+        $blockIds = array_keys($this->loadSubtrees([$blockRow], (int) $blockRow['status']));
+
+        $this->deleteBlockData($blockIds);
+        $this->deleteRows('explayouts_block', 'id', $blockIds);
+    }
+
+    /**
+     * Gives the block of the draft everything which the published one has. It stays at its place, with the blocks
+     * which are in it.
+     *
+     * @param array<string, mixed> $blockRow
+     * @param array<string, mixed> $publishedRow
+     */
+    public function restoreBlock(array $blockRow, array $publishedRow): void
+    {
+        $values = $publishedRow;
+        foreach (['id', 'uuid', 'layout_id', 'zone_id', 'parent_id', 'placeholder', 'position', 'status'] as $column) {
+            unset($values[$column]);
+        }
+
+        $blockId = (int) $blockRow['id'];
+        $this->connection->update('explayouts_block', $values, ['id' => $blockId]);
+        $this->deleteBlockData([$blockId]);
+        $this->copyBlockData([(int) $publishedRow['id'] => $blockId], Gateway::STATUS_DRAFT);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $blockRows Blocks which are shown together, in the order they should have
+     */
+    public function orderBlocks(array $blockRows): void
+    {
+        foreach (array_values($blockRows) as $position => $blockRow) {
+            $this->connection->update('explayouts_block', ['position' => $position], ['id' => (int) $blockRow['id']]);
+        }
+    }
+
+    /**
+     * Stores the translations of parameters. Those without a value are deleted, as Exponential then shows the main
+     * language.
+     *
+     * @param array<string, mixed> $blockRow
+     * @param array<string, string> $translations
+     */
+    public function updateBlockTranslations(array $blockRow, string $languageCode, array $translations): void
+    {
+        $this->write(
+            function () use ($blockRow, $languageCode, $translations): void {
+                $blockId = (int) $blockRow['id'];
+                $this->lockLayout((int) $blockRow['layout_id']);
+
+                $mainValues = array_column($this->fetchRows('explayouts_block_parameter', 'block_id', [$blockId]), 'value', 'name');
+
+                foreach ($translations as $name => $value) {
+                    $key = ['block_id' => $blockId, 'name' => $name, 'language_code' => $languageCode];
+                    $this->connection->delete('explayouts_block_parameter_translation', $key);
+
+                    if ($value === '') {
+                        continue;
+                    }
+
+                    // Exponential shows a translation as outdated if the main text is not the one with this hash
+                    $row = ['value' => $value, 'source_hash' => sha1((string) ($mainValues[$name] ?? '')), 'outdated' => 0, 'modified' => time()];
+                    $this->checkRow(
+                        'explayouts_block_parameter_translation',
+                        $this->insertCopy('explayouts_block_parameter_translation', $key + $row, []),
+                        ['value' => $value],
+                    );
+                }
+            },
+        );
+    }
+
+    /**
+     * Creates the collection of a block of the draft, without items.
+     */
+    public function createCollection(int $blockId, int $offset, int $limit): int
+    {
+        return $this->insertCopy(
+            'explayouts_collection',
+            [
+                'block_id' => $blockId,
+                'collection_type' => 'manual',
+                'offset_value' => $offset,
+                'limit_value' => $limit,
+                'status' => Gateway::STATUS_DRAFT,
+            ],
+            [],
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     */
+    public function updateCollection(int $collectionId, array $values): void
+    {
+        $this->connection->update('explayouts_collection', $values, ['id' => $collectionId]);
+        $this->gateway->reset();
+    }
+
+    /**
+     * Makes the query the source of the collection. Exponential knows a single query for each collection.
+     *
+     * @param array<string, mixed> $parameters
+     */
+    public function storeQuery(int $collectionId, string $type, array $parameters): void
+    {
+        $values = ['query_type' => $type, 'parameters' => (string) json_encode((object) $parameters)];
+
+        $queryId = $this->getIds($this->fetchRows('explayouts_collection_query', 'collection_id', [$collectionId]))[0] ?? null;
+        if ($queryId !== null) {
+            $this->connection->update('explayouts_collection_query', $values, ['id' => $queryId]);
+        } else {
+            $queryId = $this->insertCopy('explayouts_collection_query', ['collection_id' => $collectionId] + $values, []);
+        }
+
+        $this->checkRow('explayouts_collection_query', $queryId, $values);
+        $this->updateCollection($collectionId, ['collection_type' => 'dynamic']);
+    }
+
+    /**
+     * Makes the items picked by hand the source of the collection.
+     */
+    public function deleteQuery(int $collectionId): void
+    {
+        $this->deleteRows('explayouts_collection_query', 'collection_id', [$collectionId]);
+        $this->updateCollection($collectionId, ['collection_type' => 'manual']);
+    }
+
+    /**
+     * Adds an item to the collection and returns its ID. The position is set together with those of the other items.
+     */
+    public function createItem(int $collectionId, string $valueType, int $valueId): int
+    {
+        $itemId = $this->insertCopy(
+            'explayouts_collection_item',
+            ['collection_id' => $collectionId, 'position' => 0, 'value_type' => $valueType, 'value_id' => $valueId, 'item_type' => 'manual'],
+            [],
+        );
+        $this->gateway->reset();
+
+        return $itemId;
+    }
+
+    /**
+     * @param array<int, int> $positions Positions by the ID of the item
+     */
+    public function updateItemPositions(array $positions): void
+    {
+        foreach ($positions as $itemId => $position) {
+            $this->connection->update('explayouts_collection_item', ['position' => $position], ['id' => $itemId]);
+        }
+
+        $this->gateway->reset();
+    }
+
+    /**
+     * @param int[] $itemIds
+     */
+    public function deleteItems(array $itemIds): void
+    {
+        $this->deleteRows('explayouts_collection_item', 'id', $itemIds);
+        $this->gateway->reset();
+    }
+
+    /**
      * Makes all of the changes, or none of them. Rows which were read before the change are forgotten.
      *
      * @param \Closure(): void $changes
@@ -308,15 +564,24 @@ final class LayoutWriter
         $this->write(
             function () use ($table, $id, $values): void {
                 $this->connection->update($table, $values, ['id' => $id]);
-
-                $row = $this->fetchRows($table, 'id', [$id])[0] ?? [];
-                foreach ($values as $column => $value) {
-                    if ((string) ($row[$column] ?? '') !== (string) $value) {
-                        throw ReadOnlyStorageException::cannotStore(sprintf('the database cannot hold the value of "%s"', $column));
-                    }
-                }
+                $this->checkRow($table, $id, $values);
             },
         );
+    }
+
+    /**
+     * MySQL can shorten a value which is too long without an error.
+     *
+     * @param array<string, mixed> $values
+     */
+    private function checkRow(string $table, int $id, array $values): void
+    {
+        $row = $this->fetchRows($table, 'id', [$id])[0] ?? [];
+        foreach ($values as $column => $value) {
+            if ((string) ($row[$column] ?? '') !== (string) $value) {
+                throw ReadOnlyStorageException::cannotStore(sprintf('the database cannot hold the value of "%s"', $column));
+            }
+        }
     }
 
     /**
@@ -468,6 +733,16 @@ final class LayoutWriter
             );
         }
 
+        $this->copyBlockData($blockIds, $targetStatus);
+    }
+
+    /**
+     * Copies the parameters, their translations and the collections of blocks.
+     *
+     * @param array<int, int> $blockIds IDs of the copies by the ID of the source block
+     */
+    private function copyBlockData(array $blockIds, int $targetStatus): void
+    {
         $sourceBlockIds = array_keys($blockIds);
         $this->copyRows('explayouts_block_parameter', $this->fetchRows('explayouts_block_parameter', 'block_id', $sourceBlockIds), 'block_id', $blockIds);
         $this->copyRows('explayouts_block_parameter_translation', $this->gateway->loadBlockTranslationRows($sourceBlockIds), 'block_id', $blockIds);
@@ -495,6 +770,19 @@ final class LayoutWriter
         $status = (int) $layoutRow['status'];
         $zoneIds = $this->getIds($this->filterStatus($this->fetchRows('explayouts_zone', 'layout_id', [(int) $layoutRow['id']]), $status));
         $blockIds = $this->getIds($this->filterStatus($this->fetchRows('explayouts_block', 'zone_id', $zoneIds), $status));
+
+        $this->deleteBlockData($blockIds);
+        $this->deleteRows('explayouts_block', 'id', $blockIds);
+        $this->deleteRows('explayouts_zone', 'id', $zoneIds);
+    }
+
+    /**
+     * Deletes the parameters, their translations and the collections of blocks.
+     *
+     * @param int[] $blockIds
+     */
+    private function deleteBlockData(array $blockIds): void
+    {
         $collectionIds = $this->getIds($this->fetchRows('explayouts_collection', 'block_id', $blockIds));
 
         $this->deleteRows('explayouts_collection_item', 'collection_id', $collectionIds);
@@ -507,8 +795,44 @@ final class LayoutWriter
         }
 
         $this->deleteRows('explayouts_block_parameter', 'block_id', $blockIds);
-        $this->deleteRows('explayouts_block', 'id', $blockIds);
-        $this->deleteRows('explayouts_zone', 'id', $zoneIds);
+    }
+
+    /**
+     * Returns the blocks and all of the blocks which are in them by their ID, every container before the blocks which
+     * are in it.
+     *
+     * @param array<int, array<string, mixed>> $levelRows
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function loadSubtrees(array $levelRows, int $status): array
+    {
+        $blockRows = [];
+        while (count($levelRows) > 0) {
+            foreach ($levelRows as $blockRow) {
+                $blockRows[(int) $blockRow['id']] = $blockRow;
+            }
+
+            $levelRows = array_filter(
+                $this->filterStatus(
+                    $this->fetchRows('explayouts_block', 'parent_id', $this->getIds($levelRows), 'position ASC, id ASC'),
+                    $status,
+                ),
+                static fn (array $blockRow): bool => !isset($blockRows[(int) $blockRow['id']]),
+            );
+        }
+
+        return $blockRows;
+    }
+
+    /**
+     * Returns if blocks have a UUID, which they do not have in older versions of the extension.
+     */
+    private function hasUuids(): bool
+    {
+        $blockRow = $this->connection->executeQuery('SELECT * FROM explayouts_block ORDER BY id DESC LIMIT 1')->fetchAssociative();
+
+        return $blockRow === false || array_key_exists('uuid', $blockRow);
     }
 
     /**
@@ -532,18 +856,7 @@ final class LayoutWriter
             }
         }
 
-        $blockRows = [];
-        while (count($levelRows) > 0) {
-            foreach ($levelRows as $blockRow) {
-                $blockRows[(int) $blockRow['id']] = $blockRow;
-            }
-
-            // Every block has a single parent, so a block is never found twice
-            $levelRows = $this->filterStatus(
-                $this->fetchRows('explayouts_block', 'parent_id', $this->getIds($levelRows), 'position ASC, id ASC'),
-                $status,
-            );
-        }
+        $blockRows = $this->loadSubtrees($levelRows, $status);
 
         foreach ($zoneBlockRows as $blockRow) {
             if (!isset($blockRows[(int) $blockRow['id']])) {

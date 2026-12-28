@@ -6,6 +6,7 @@ namespace Netgen\Layouts\Persistence\Exponential\Handler;
 
 use Netgen\Layouts\Block\BlockDefinitionInterface;
 use Netgen\Layouts\Block\ContainerDefinitionInterface;
+use Netgen\Layouts\Exception\BadStateException;
 use Netgen\Layouts\Exception\NotFoundException;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 use Netgen\Layouts\Persistence\Exponential\BlockSettings;
@@ -29,10 +30,12 @@ use Netgen\Layouts\Persistence\Values\Value;
 use Ramsey\Uuid\Uuid;
 use Ramsey\Uuid\UuidInterface;
 
+use function array_fill_keys;
 use function array_filter;
+use function array_intersect_key;
 use function array_keys;
 use function array_map;
-use function array_unique;
+use function array_splice;
 use function array_values;
 use function count;
 use function in_array;
@@ -41,7 +44,6 @@ use function is_int;
 use function is_numeric;
 use function ksort;
 use function mb_strtolower;
-use function sort;
 use function sprintf;
 use function str_starts_with;
 use function trim;
@@ -53,7 +55,8 @@ use function trim;
  * is made up here, and its ID is the negative ID of the zone. Rows without a block definition, which are left over
  * from imported layouts, are not shown by Exponential and are left out.
  *
- * The name and the parameters in the main language of blocks in drafts can be changed. Other changes are refused.
+ * Blocks of drafts can be added, copied, moved, changed, translated and deleted. What Exponential cannot hold is
+ * refused with the reason.
  */
 final class BlockHandler implements BlockHandlerInterface
 {
@@ -153,12 +156,71 @@ final class BlockHandler implements BlockHandlerInterface
 
     public function createBlock(BlockCreateStruct $blockCreateStruct, Layout $layout, ?Block $targetBlock = null, ?string $placeholder = null): Block
     {
-        throw ReadOnlyStorageException::cannotWrite('createBlock');
+        if ($targetBlock === null || $placeholder === null) {
+            throw ReadOnlyStorageException::cannotWrite('createBlock');
+        }
+
+        if ($targetBlock->layoutId !== $layout->id) {
+            throw new BadStateException('targetBlock', 'Target block is not in the provided layout.');
+        }
+
+        $definition = $this->definitions->getBlockDefinition($blockCreateStruct->definitionIdentifier);
+        if ($definition === null) {
+            throw ReadOnlyStorageException::cannotStore(sprintf('the block definition "%s" does not exist here', $blockCreateStruct->definitionIdentifier));
+        }
+
+        if (!$this->gateway->hasBlockSettings()) {
+            if (!$blockCreateStruct->alwaysAvailable) {
+                throw ReadOnlyStorageException::cannotStore('blocks do not have a setting for availability of translations there');
+            }
+
+            $this->refuseConfig($definition, $blockCreateStruct->config);
+        }
+
+        $identifier = $this->identifierMap->getExponentialBlockDefinition($blockCreateStruct->definitionIdentifier);
+
+        $blockId = 0;
+        $this->getLayoutWriter()->changeBlocks(
+            $layout->id,
+            function () use ($blockCreateStruct, $targetBlock, $placeholder, $definition, $identifier, &$blockId): void {
+                if (!$this->identifierMap->isExponentialBlockDefinition($identifier) && !$this->gateway->usesBlockDefinition($identifier)) {
+                    throw ReadOnlyStorageException::cannotStore(sprintf('Exponential does not have the "%s" block', $identifier));
+                }
+
+                $values = [
+                    'definition_identifier' => $identifier,
+                    'view_type' => $blockCreateStruct->viewType,
+                    'item_view_type' => $blockCreateStruct->itemViewType,
+                    'name' => trim($blockCreateStruct->name),
+                ] + $this->getPlace($targetBlock, $placeholder);
+
+                $this->refuseViewType($values, $blockCreateStruct->definitionIdentifier, $blockCreateStruct->viewType, $blockCreateStruct->itemViewType);
+
+                $parameters = $this->getParametersToCreate($values, $definition, $blockCreateStruct->parameters);
+                $blockId = $this->getLayoutWriter()->createBlock($values, $parameters);
+
+                $this->putInOrder($targetBlock, $placeholder, $blockId, $blockCreateStruct->position);
+
+                if ($this->gateway->hasBlockSettings()) {
+                    $this->updateBlock(
+                        $this->loadBlock($blockId, $targetBlock->status),
+                        BlockUpdateStruct::fromArray(['config' => $blockCreateStruct->config, 'alwaysAvailable' => $blockCreateStruct->alwaysAvailable]),
+                    );
+                }
+            },
+        );
+
+        return $this->loadBlock($blockId, $targetBlock->status);
     }
 
     public function createBlockTranslation(Block $block, string $locale, string $sourceLocale): Block
     {
-        throw ReadOnlyStorageException::cannotWrite('createBlockTranslation');
+        // Exponential shows the main language until the text is translated, so there is nothing to store
+        if (!in_array($locale, $block->availableLocales, true) || $sourceLocale !== $block->mainLocale) {
+            throw ReadOnlyStorageException::cannotWrite('createBlockTranslation');
+        }
+
+        return $block;
     }
 
     public function updateBlock(Block $block, BlockUpdateStruct $blockUpdateStruct): Block
@@ -167,35 +229,42 @@ final class BlockHandler implements BlockHandlerInterface
         $storedBlock = $this->loadBlock($block->id, $block->status);
 
         if (
-            ($blockUpdateStruct->viewType ?? $storedBlock->viewType) !== $storedBlock->viewType
-            || ($blockUpdateStruct->itemViewType ?? $storedBlock->itemViewType) !== $storedBlock->itemViewType
-        ) {
-            throw ReadOnlyStorageException::cannotStore('the view type of a block cannot be changed here yet');
-        }
-
-        if (
             !BlockSettings::isSupported($row)
-            && (($blockUpdateStruct->alwaysAvailable ?? $storedBlock->alwaysAvailable) !== $storedBlock->alwaysAvailable
-            || ($blockUpdateStruct->isTranslatable ?? $storedBlock->isTranslatable) !== $storedBlock->isTranslatable)
+            && (
+                ($blockUpdateStruct->alwaysAvailable ?? $storedBlock->alwaysAvailable) !== $storedBlock->alwaysAvailable
+                || ($blockUpdateStruct->isTranslatable ?? $storedBlock->isTranslatable) !== $storedBlock->isTranslatable
+            )
         ) {
             throw ReadOnlyStorageException::cannotStore('blocks do not have a setting for availability of translations there');
         }
 
-        $definition = $this->definitions->getBlockDefinition($storedBlock->definitionIdentifier);
-        foreach ($blockUpdateStruct->config ?? [] as $configKey => $values) {
-            $configDefinition = $definition !== null ? $definition->getConfigDefinitions()[$configKey] ?? null : null;
-            $defaultValues = $configDefinition !== null ? $this->parameterNormalizer->normalize($configDefinition, []) : [];
-
-            foreach ($values as $name => $value) {
-                if (!BlockSettings::isSupported($row) && !$this->parameterDenormalizer->isSame($value, $defaultValues[$name] ?? null)) {
-                    throw ReadOnlyStorageException::cannotStore(sprintf('blocks do not have the "%s" configuration there', $configKey));
-                }
-            }
+        if (!BlockSettings::isSupported($row)) {
+            $this->refuseConfig(
+                $this->definitions->getBlockDefinition($storedBlock->definitionIdentifier),
+                $blockUpdateStruct->config ?? [],
+            );
         }
+
+        $values = [];
 
         $name = trim($blockUpdateStruct->name ?? $storedBlock->name);
         if ($name !== trim($storedBlock->name)) {
-            $this->getLayoutWriter()->updateBlock($row, ['name' => $name]);
+            $values['name'] = $name;
+        }
+
+        $viewType = $blockUpdateStruct->viewType ?? $storedBlock->viewType;
+        $itemViewType = $blockUpdateStruct->itemViewType ?? $storedBlock->itemViewType;
+
+        if ($viewType !== $storedBlock->viewType || $itemViewType !== $storedBlock->itemViewType) {
+            $values['definition_identifier'] = $this->identifierMap->getBlockDefinitionForViewType((string) $row['definition_identifier'], $viewType);
+            $values['view_type'] = $viewType;
+            $values['item_view_type'] = $itemViewType;
+
+            $this->refuseViewType($values, $storedBlock->definitionIdentifier, $viewType, $itemViewType);
+        }
+
+        if (count($values) > 0) {
+            $this->getLayoutWriter()->updateBlock($row, $values);
         }
 
         if (BlockSettings::isSupported($row)) {
@@ -244,7 +313,9 @@ final class BlockHandler implements BlockHandlerInterface
         }
 
         if ($locale !== $storedBlock->mainLocale) {
-            throw ReadOnlyStorageException::cannotStore('translations of blocks cannot be changed here yet');
+            $this->storeTranslation($row, $storedBlock, $locale, $definition, $changedValues);
+
+            return $this->loadBlock($block->id, $block->status);
         }
 
         $parameters = $this->parameterDenormalizer->denormalize($definition, $changedValues);
@@ -256,11 +327,7 @@ final class BlockHandler implements BlockHandlerInterface
             $parameters + ($this->gateway->loadBlockParameters([$block->id])[$block->id] ?? []),
         );
 
-        foreach ($changedValues + $storedBlock->parameters[$locale] as $name => $value) {
-            if (!$this->parameterDenormalizer->isSame($newValues[$name] ?? null, $value)) {
-                throw ReadOnlyStorageException::cannotStore(sprintf('the value of "%s" cannot be stored without changing it', $name));
-            }
-        }
+        $this->refuseOtherValues($newValues, $changedValues + $storedBlock->parameters[$locale]);
 
         $this->getLayoutWriter()->updateBlockParameters($row, $parameters);
 
@@ -269,22 +336,75 @@ final class BlockHandler implements BlockHandlerInterface
 
     public function setMainTranslation(Block $block, string $mainLocale): Block
     {
-        throw ReadOnlyStorageException::cannotWrite('setMainTranslation');
+        if ($mainLocale !== $block->mainLocale) {
+            throw ReadOnlyStorageException::cannotWrite('setMainTranslation');
+        }
+
+        return $block;
     }
 
     public function copyBlock(Block $block, Block $targetBlock, string $placeholder, ?int $position = null): Block
     {
-        throw ReadOnlyStorageException::cannotWrite('copyBlock');
+        if (str_starts_with($targetBlock->path, $block->path)) {
+            throw new BadStateException('targetBlock', 'Block cannot be copied below itself or its children.');
+        }
+
+        $blockId = 0;
+        $this->getLayoutWriter()->changeBlocks(
+            $targetBlock->layoutId,
+            function () use ($block, $targetBlock, $placeholder, $position, &$blockId): void {
+                $row = $this->loadWritableRow($block);
+                $blockId = $this->getLayoutWriter()->copyBlock($row, $this->getPlace($targetBlock, $placeholder));
+
+                $this->putInOrder($targetBlock, $placeholder, $blockId, $position);
+            },
+        );
+
+        return $this->loadBlock($blockId, $targetBlock->status);
     }
 
     public function moveBlock(Block $block, Block $targetBlock, string $placeholder, int $position): Block
     {
-        throw ReadOnlyStorageException::cannotWrite('moveBlock');
+        if ($block->parentId === $targetBlock->id && $block->placeholder === $placeholder) {
+            throw new BadStateException('targetBlock', 'Block is already in specified target block and placeholder.');
+        }
+
+        if (str_starts_with($targetBlock->path, $block->path)) {
+            throw new BadStateException('targetBlock', 'Block cannot be moved below itself or its children.');
+        }
+
+        $this->getLayoutWriter()->changeBlocks(
+            $targetBlock->layoutId,
+            function () use ($block, $targetBlock, $placeholder, $position): void {
+                $row = $this->loadWritableRow($block);
+                $this->getLayoutWriter()->moveBlock($row, $this->getPlace($targetBlock, $placeholder));
+
+                $this->putInOrder($targetBlock, $placeholder, (int) $row['id'], $position);
+                $this->closeGap($block, $row);
+            },
+        );
+
+        return $this->loadBlock($block->id, $block->status);
     }
 
     public function moveBlockToPosition(Block $block, int $position): Block
     {
-        throw ReadOnlyStorageException::cannotWrite('moveBlockToPosition');
+        if ($block->parentId === null || $block->placeholder === null) {
+            throw new BadStateException('position', 'Root blocks cannot be moved.');
+        }
+
+        $this->getLayoutWriter()->changeBlocks(
+            $block->layoutId,
+            function () use ($block, $position): void {
+                $this->loadWritableRow($block);
+
+                $parentBlock = $this->loadBlock((int) $block->parentId, $block->status);
+                $this->getPlace($parentBlock, (string) $block->placeholder);
+                $this->putInOrder($parentBlock, (string) $block->placeholder, $block->id, $position);
+            },
+        );
+
+        return $this->loadBlock($block->id, $block->status);
     }
 
     public function createBlockStatus(Block $block, int $newStatus): Block
@@ -294,12 +414,40 @@ final class BlockHandler implements BlockHandlerInterface
 
     public function restoreBlock(Block $block, int $fromStatus): Block
     {
-        throw ReadOnlyStorageException::cannotWrite('restoreBlock');
+        if ($block->status === $fromStatus) {
+            throw new BadStateException('block', 'Block is already in provided status.');
+        }
+
+        $this->getLayoutWriter()->changeBlocks(
+            $block->layoutId,
+            function () use ($block, $fromStatus): void {
+                $row = $this->loadWritableRow($block);
+
+                // The published block has an ID of its own, but the same UUID
+                $publishedBlock = $this->loadBlock($block->uuid, $fromStatus);
+                $publishedRow = $this->gateway->loadBlock($publishedBlock->id, Gateway::STATUS_PUBLISHED);
+                if ($publishedRow === null || $publishedBlock->layoutUuid !== $block->layoutUuid) {
+                    throw new NotFoundException('block', $block->uuid);
+                }
+
+                $this->getLayoutWriter()->restoreBlock($row, $publishedRow);
+            },
+        );
+
+        return $this->loadBlock($block->id, $block->status);
     }
 
     public function deleteBlock(Block $block): void
     {
-        throw ReadOnlyStorageException::cannotWrite('deleteBlock');
+        $this->getLayoutWriter()->changeBlocks(
+            $block->layoutId,
+            function () use ($block): void {
+                $row = $this->loadWritableRow($block);
+
+                $this->getLayoutWriter()->deleteBlock($row);
+                $this->closeGap($block, $row);
+            },
+        );
     }
 
     public function deleteBlockTranslation(Block $block, string $locale): Block
@@ -517,8 +665,8 @@ final class BlockHandler implements BlockHandlerInterface
                 'alwaysAvailable' => true,
                 'status' => $layout->status,
                 'config' => [],
-                'parameters' => [$layout->mainLocale => []],
-                'availableLocales' => [$layout->mainLocale],
+                'parameters' => array_fill_keys($layout->availableLocales, []),
+                'availableLocales' => $layout->availableLocales,
             ],
         );
     }
@@ -576,21 +724,21 @@ final class BlockHandler implements BlockHandlerInterface
                 continue;
             }
 
-            // A parameter without a translation is shown in the main language
+            // A parameter without a translation, or with an empty one, is shown in the main language
+            $translatedParameters = array_filter($translatedParameters, static fn (string $value): bool => $value !== '');
             $blockParameters[$locale] = ($definition !== null ?
                 $this->parameterNormalizer->normalizeStored($definition, $translatedParameters) :
                 $translatedParameters) + $blockParameters[$mainLocale];
         }
 
-        // The blocks in a container which is not shown in the main language are loaded without it
-        foreach ($parentBlock->alwaysAvailable ? [] : $parentBlock->availableLocales as $locale) {
+        // Every block is shown in all languages of the layout
+        foreach ($parentBlock->availableLocales as $locale) {
             $blockParameters[$locale] ??= $blockParameters[$mainLocale];
         }
 
         ksort($blockParameters);
 
-        $availableLocales = array_values(array_unique([$mainLocale, ...array_map('strval', array_keys($blockParameters))]));
-        sort($availableLocales);
+        $availableLocales = array_map('strval', array_keys($blockParameters));
 
         $uuid = mb_strtolower((string) ($row['uuid'] ?? ''));
         $uuid = Uuid::isValid($uuid) ? $uuid : UuidFactory::create(UuidFactory::TYPE_BLOCK, $blockId);
@@ -699,6 +847,217 @@ final class BlockHandler implements BlockHandlerInterface
             $this->blockSettings->getMissingItemColumns($itemRows, $itemSettings),
             $this->blockSettings->createCopy($settings, $itemRows, $itemSettings),
         );
+    }
+
+    /**
+     * Returns the values of the columns which place a block in the target block.
+     *
+     * @return array<string, mixed>
+     */
+    private function getPlace(Block $targetBlock, string $placeholder): array
+    {
+        if ($targetBlock->id > 0) {
+            $row = $this->loadWritableRow($targetBlock);
+
+            return [
+                'layout_id' => (int) $row['layout_id'],
+                'zone_id' => (int) $row['zone_id'],
+                'parent_id' => (int) $row['id'],
+                'placeholder' => $placeholder,
+            ];
+        }
+
+        $zoneRow = $this->gateway->loadZone(-$targetBlock->id);
+        $layoutRow = $zoneRow !== null ? $this->layoutLoader->loadLayoutData((int) $zoneRow['layout_id'], $targetBlock->status) : null;
+        if ($zoneRow === null || $layoutRow === null || (int) $zoneRow['status'] !== Gateway::STATUS_DRAFT) {
+            throw ReadOnlyStorageException::cannotStore('blocks can only be added to the draft');
+        }
+
+        if ($this->layoutLoader->loadLinkedZone($zoneRow) !== null) {
+            throw ReadOnlyStorageException::cannotStore('the zone shows the blocks of a shared layout and cannot have blocks of its own');
+        }
+
+        foreach ($this->layoutLoader->loadZoneGroups($layoutRow) as $zoneRows) {
+            if (count($zoneRows) > 1 && in_array((int) $zoneRow['id'], $this->getIds($zoneRows), true)) {
+                throw ReadOnlyStorageException::cannotStore(
+                    sprintf('the layout type "%s" does not exist here, and several of its zones are shown as one', $layoutRow['layout_type']),
+                );
+            }
+        }
+
+        return [
+            'layout_id' => (int) $zoneRow['layout_id'],
+            'zone_id' => (int) $zoneRow['id'],
+            'parent_id' => 0,
+            'placeholder' => '',
+        ];
+    }
+
+    /**
+     * Puts the block, which is already in the target block, at the position, or at the end if there is none.
+     */
+    private function putInOrder(Block $targetBlock, string $placeholder, int $blockId, ?int $position): void
+    {
+        $blockRows = [];
+        $otherRows = [];
+        foreach ($this->loadSiblingRows($targetBlock, $placeholder) as $row) {
+            if ((int) $row['id'] === $blockId) {
+                $blockRows[] = $row;
+            } else {
+                $otherRows[] = $row;
+            }
+        }
+
+        if ($position !== null && $position < 0) {
+            throw new BadStateException('position', 'Position cannot be negative.');
+        }
+
+        if ($position !== null && $position > count($otherRows)) {
+            throw new BadStateException('position', 'Position is out of range.');
+        }
+
+        array_splice($otherRows, $position ?? count($otherRows), 0, $blockRows);
+        $this->getLayoutWriter()->orderBlocks($otherRows);
+    }
+
+    /**
+     * Numbers the blocks which are left at the place where the block was.
+     *
+     * @param array<string, mixed> $row Row of the block before it was moved or deleted
+     */
+    private function closeGap(Block $block, array $row): void
+    {
+        $parentBlock = $this->loadBlock((int) $block->parentId, $block->status);
+
+        // A zone can show the blocks of other zones too, which keep their positions
+        $this->getLayoutWriter()->orderBlocks(
+            array_filter(
+                $this->loadSiblingRows($parentBlock, (string) $block->placeholder),
+                static fn (array $siblingRow): bool => (int) $siblingRow['zone_id'] === (int) $row['zone_id'],
+            ),
+        );
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function loadSiblingRows(Block $parentBlock, string $placeholder): array
+    {
+        return array_values(
+            array_filter(
+                $parentBlock->id < 0 ? $this->loadTopLevelRows($parentBlock) : $this->loadChildRows($parentBlock),
+                static fn (array $row): bool => $row['placeholder'] === $placeholder,
+            ),
+        );
+    }
+
+    /**
+     * Returns the values to store for a new block. Only those are left out which are read in the same way without
+     * being stored.
+     *
+     * @param array<string, mixed> $row
+     * @param array<string, mixed> $values
+     *
+     * @return array<string, string>
+     */
+    private function getParametersToCreate(array $row, BlockDefinitionInterface $definition, array $values): array
+    {
+        $defaultValues = $this->normalizeParameters($row, $definition, []);
+
+        $valuesToStore = [];
+        foreach ($values as $name => $value) {
+            if ($value === null || is_array($value) ? !$this->parameterDenormalizer->isSame($value, $defaultValues[$name] ?? null) : true) {
+                $valuesToStore[$name] = $value;
+            }
+        }
+
+        $parameters = $this->parameterDenormalizer->denormalize($definition, $valuesToStore);
+        $this->refuseOtherValues($this->normalizeParameters($row, $definition, $parameters), $values);
+
+        return $parameters;
+    }
+
+    /**
+     * Stores the changed parameters of the block in a language which is not the main one of the layout.
+     *
+     * @param array<string, mixed> $row
+     * @param array<string, mixed> $changedValues
+     */
+    private function storeTranslation(array $row, Block $storedBlock, string $locale, BlockDefinitionInterface $definition, array $changedValues): void
+    {
+        $languageCode = $this->localeMapper->getLanguageCode($locale);
+        if ($languageCode === null || !$this->gateway->hasBlockTranslations()) {
+            throw ReadOnlyStorageException::cannotStore(sprintf('blocks cannot be translated to "%s" there', $locale));
+        }
+
+        if (!$storedBlock->isTranslatable) {
+            throw ReadOnlyStorageException::cannotStore('the block is set to show the main language everywhere there');
+        }
+
+        foreach (array_keys($changedValues) as $name) {
+            if (
+                !$this->parameterDenormalizer->isTranslatable($definition, (string) $name)
+                || !$this->identifierMap->isTranslatableInExponential((string) $row['definition_identifier'], (string) $name)
+            ) {
+                throw ReadOnlyStorageException::cannotStore(sprintf('"%s" is the same in all languages there', $name));
+            }
+        }
+
+        $translations = $this->parameterDenormalizer->denormalize($definition, $changedValues);
+
+        // Exponential shows the main language if the translation is empty
+        $newValues = $this->parameterNormalizer->normalizeStored($definition, array_filter($translations, static fn (string $value): bool => $value !== ''));
+        $this->refuseOtherValues($newValues, array_intersect_key($changedValues, $newValues));
+
+        $this->getLayoutWriter()->updateBlockTranslations($row, $languageCode, $translations);
+    }
+
+    /**
+     * What is about to be stored has to be read as what was asked for.
+     *
+     * @param array<string, mixed> $newValues
+     * @param array<string, mixed> $values
+     */
+    private function refuseOtherValues(array $newValues, array $values): void
+    {
+        foreach ($values as $name => $value) {
+            if (!$this->parameterDenormalizer->isSame($newValues[$name] ?? null, $value)) {
+                throw ReadOnlyStorageException::cannotStore(sprintf('the value of "%s" cannot be stored without changing it', $name));
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function refuseViewType(array $row, string $identifier, string $viewType, string $itemViewType): void
+    {
+        $storedAs = $this->identifierMap->getBlockDefinition(
+            (string) $row['definition_identifier'],
+            (string) $row['view_type'],
+            (string) $row['item_view_type'],
+        );
+
+        if ($storedAs !== [$identifier, $viewType, $itemViewType]) {
+            throw ReadOnlyStorageException::cannotStore(sprintf('the block "%s" cannot have the view type "%s" there', $row['definition_identifier'], $viewType));
+        }
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $config
+     */
+    private function refuseConfig(?BlockDefinitionInterface $definition, array $config): void
+    {
+        foreach ($config as $configKey => $values) {
+            $configDefinition = $definition !== null ? $definition->getConfigDefinitions()[$configKey] ?? null : null;
+            $defaultValues = $configDefinition !== null ? $this->parameterNormalizer->normalize($configDefinition, []) : [];
+
+            foreach ($values as $name => $value) {
+                if (!$this->parameterDenormalizer->isSame($value, $defaultValues[$name] ?? null)) {
+                    throw ReadOnlyStorageException::cannotStore(sprintf('blocks do not have the "%s" configuration there', $configKey));
+                }
+            }
+        }
     }
 
     /**

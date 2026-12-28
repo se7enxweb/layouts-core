@@ -11,38 +11,6 @@ services:
         tags:
             - { name: form.type_extension, extended_type: Netgen\Layouts\Layout\Form\EditType }
 
-    netgen_layouts.forms.extension.storage_capabilities.block_content_edit:
-        class: Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension\StorageCapabilitiesExtension
-        arguments:
-            - "@netgen_layouts.persistence.storage_capabilities"
-            - Netgen\Layouts\Block\Form\ContentEditType
-        tags:
-            - { name: form.type_extension, extended_type: Netgen\Layouts\Block\Form\ContentEditType }
-
-    netgen_layouts.forms.extension.storage_capabilities.block_design_edit:
-        class: Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension\StorageCapabilitiesExtension
-        arguments:
-            - "@netgen_layouts.persistence.storage_capabilities"
-            - Netgen\Layouts\Block\Form\DesignEditType
-        tags:
-            - { name: form.type_extension, extended_type: Netgen\Layouts\Block\Form\DesignEditType }
-
-    netgen_layouts.forms.extension.storage_capabilities.block_full_edit:
-        class: Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension\StorageCapabilitiesExtension
-        arguments:
-            - "@netgen_layouts.persistence.storage_capabilities"
-            - Netgen\Layouts\Block\Form\FullEditType
-        tags:
-            - { name: form.type_extension, extended_type: Netgen\Layouts\Block\Form\FullEditType }
-
-    netgen_layouts.forms.extension.storage_capabilities.collection_edit:
-        class: Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension\StorageCapabilitiesExtension
-        arguments:
-            - "@netgen_layouts.persistence.storage_capabilities"
-            - Netgen\Layouts\Collection\Form\CollectionEditType
-        tags:
-            - { name: form.type_extension, extended_type: Netgen\Layouts\Collection\Form\CollectionEditType }
-
     netgen_layouts.forms.extension.storage_capabilities.query_edit:
         class: Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension\StorageCapabilitiesExtension
         arguments:

@@ -40,16 +40,29 @@ layout is selected with the mappings made in Exponential has this tag, also if n
 These layouts can be edited here in part. What works on `explayouts_*` tables:
 
 * creating a draft of a published layout, publishing it, and discarding it,
-* changing the name of the draft and of its blocks,
-* changing parameters of blocks in the main language of the layout,
-* changing the description of the draft, when the database has a column for it,
+* changing the name and, when the database has a column for it, the description of the draft,
+* adding, copying, moving, reverting and deleting blocks, also in containers,
+* changing the name, the view types and the parameters of blocks,
+* translating texts of blocks to any language of the site,
+* filling lists: picking, moving and removing items, queries with their parameters, offset and limit,
 * looking at an old version of a layout and making it the draft again, when the database has a table for them.
 
 Each change is one database transaction, and the result is what Exponential stores for the same change. Everything
-else (adding, moving and deleting blocks, view types, block translations, collections, new layouts, mappings) has
-to be done in Exponential. Such a change is refused with
+else (linked zones, new layouts, mappings) has to be done in Exponential. Such a change is refused with
 `Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException` before anything is saved, and the administration
 interface shows the reason.
+
+New blocks are stored under the name which Exponential uses, e.g. `html_snippet` as `html`. A block definition of the
+project can be added when Exponential has it too, which is known as soon as one of its layouts uses it. Exponential
+shows a translation only for the texts of its block definitions, and the main language for texts which are not
+translated.
+
+Items of lists are locations. Of the queries, Exponential runs the content search and the content by topic for lists,
+so other ones cannot be chosen. The content by topic always searches for main locations in the whole tree below the
+selected location, and does not know sections and states. Without a selected topic it uses the one of the page. As
+long as no location is selected, it searches everywhere in Exponential and finds nothing here. Picked items are put
+between the results of a query only if the list starts with the first result. Lists whose content is set in the
+parameters of the block cannot be changed here until another type of list is chosen for them.
 
 The administration shows what is not available: such buttons are hidden or gray, and explain why.
 
@@ -98,6 +111,10 @@ The address does not need a login, and the layout is published even if a server 
 log. The documentation of the extension describes the settings of both sides in
 [English](https://github.com/se7enxweb/explayouts/blob/main/doc/several-servers.md) and
 [German](https://github.com/se7enxweb/explayouts/blob/main/doc/several-servers.de.md).
+
+An item picked by hand for a list with a query keeps its position between the results. If the list ends before that
+position, the item follows the last result, as in Exponential. It is not repeated if the query finds it too. Layouts
+stored in `nglayouts_*` tables leave such an item out, as before.
 
 Blocks, query types and layout types which the application does not define do not break the page: such a block
 renders nothing, such a query finds nothing, and such a layout is shown with the `layout_2` layout type.

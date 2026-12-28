@@ -14,7 +14,10 @@ use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
 use Netgen\Layouts\Persistence\Storage\StorageSelector;
 use Netgen\Layouts\Persistence\TransactionHandlerInterface;
 use Netgen\Layouts\Persistence\Values\Block\Block as PersistenceBlock;
+use Netgen\Layouts\Persistence\Values\Block\BlockCreateStruct;
+use Netgen\Layouts\Persistence\Values\Block\BlockTranslationUpdateStruct;
 use Netgen\Layouts\Persistence\Values\Block\BlockUpdateStruct as PersistenceBlockUpdateStruct;
+use Netgen\Layouts\Persistence\Values\Collection\ItemCreateStruct;
 use Netgen\Layouts\Persistence\Values\Collection\ItemUpdateStruct;
 use Netgen\Layouts\Persistence\Values\Value;
 use Netgen\Layouts\Tests\Core\CoreTestCase;
@@ -379,7 +382,9 @@ final class LayoutSettingsTest extends CoreTestCase
         $this->gateway->reset();
         $block = $this->findBlock($layout->id, Value::STATUS_PUBLISHED, 'Block 201');
 
-        self::assertSame(['en_GB'], $block->availableLocales);
+        // The text of the main language is shown everywhere, and a translation which is still there is not used
+        self::assertSame(['de_DE', 'en_GB'], $block->availableLocales);
+        self::assertSame($block->parameters['en_GB'], $block->parameters['de_DE']);
         self::assertFalse($block->isTranslatable);
         self::assertTrue($block->alwaysAvailable);
         self::assertNull($this->blockSettings->recall(self::TITLE_UUID)['locales'] ?? null);
@@ -440,6 +445,114 @@ final class LayoutSettingsTest extends CoreTestCase
         self::assertNull($item->viewType);
         $handler->updateItem($item, ItemUpdateStruct::fromArray(['viewType' => '', 'config' => self::HIDDEN]));
         self::assertSame('unknown', $this->loadRow('explayouts_collection_item', $items[0]->id)['view_type']);
+    }
+
+    public function testListChangesKeepTheSettings(): void
+    {
+        $this->addExponentialSettings();
+        $this->layoutService->createDraft($this->loadPublishedLayout(), true);
+
+        $handler = $this->createCollectionHandler();
+        $collection = $handler->loadCollections($this->loadDraftBlock('Block 206'))['default'];
+        $items = $handler->loadCollectionItems($collection);
+        self::assertSame([162, 161], array_column($items, 'value'));
+        $handler->updateItem($items[1], ItemUpdateStruct::fromArray(['config' => self::HIDDEN]));
+
+        $newItem = $handler->addItem($collection, $this->createItemStruct(170), 0);
+        self::assertSame([[], null], [$newItem->config, $newItem->viewType]);
+        self::assertSame([[170, false], [162, false], [999, false], [161, true]], $this->describeCopiedItems($collection->blockId));
+
+        $hiddenItem = $handler->addItem($collection, $this->createItemStruct(171, self::HIDDEN, 1), 1);
+        self::assertSame(self::HIDDEN, $hiddenItem->config);
+        self::assertSame([[170, false], [171, true], [162, false], [999, false], [161, true]], $this->describeCopiedItems($collection->blockId));
+
+        // An older server stored the block again: only the copy tells which items are hidden
+        $this->databaseConnection->executeStatement('UPDATE explayouts_collection_item SET config = NULL WHERE collection_id = ?', [$collection->id]);
+        $this->databaseConnection->executeStatement('UPDATE explayouts_block SET config = NULL WHERE id = ?', [$collection->blockId]);
+        $this->gateway->reset();
+
+        $handler->moveItem($handler->loadItem($items[1]->id, Value::STATUS_DRAFT), 0);
+        self::assertSame([[161, true], [170, false], [171, true], [162, false], [999, false]], $this->describeCopiedItems($collection->blockId));
+        self::assertSame(
+            [161 => self::HIDDEN, 170 => [], 171 => self::HIDDEN, 162 => []],
+            array_column($handler->loadCollectionItems($collection), 'config', 'value'),
+        );
+        self::assertNotNull($this->loadRow('explayouts_collection_item', $items[1]->id)['config']);
+        self::assertSame('{}', $this->loadRow('explayouts_block', $collection->blockId)['config']);
+
+        $handler->deleteItem($handler->loadItem($items[1]->id, Value::STATUS_DRAFT));
+        self::assertSame([[170, false], [171, true], [162, false], [999, false]], $this->describeCopiedItems($collection->blockId));
+
+        // There is nothing to copy without settings
+        $handler->deleteItem($handler->loadItem($hiddenItem->id, Value::STATUS_DRAFT));
+        self::assertNull($this->loadCopy($collection->blockId));
+    }
+
+    public function testNewCopiedAndRevertedBlocksHaveTheirSettings(): void
+    {
+        $this->addExponentialSettings();
+        $this->layoutService->createDraft($this->loadPublishedLayout(), true);
+
+        $handler = $this->createBlockHandler();
+        $title = $this->loadDraftBlock('Block 201');
+        $layout = $this->createLayoutHandler()->loadLayout($title->layoutId, Value::STATUS_DRAFT);
+        $rootBlock = $handler->loadBlock((int) $title->parentId, Value::STATUS_DRAFT);
+
+        $block = $handler->createBlock(
+            BlockCreateStruct::fromArray(
+                [
+                    'status' => Value::STATUS_DRAFT,
+                    'position' => 0,
+                    'definitionIdentifier' => 'title',
+                    'viewType' => 'title',
+                    'itemViewType' => 'standard',
+                    'name' => 'New',
+                    'alwaysAvailable' => false,
+                    'isTranslatable' => true,
+                    'parameters' => [],
+                    'config' => self::HIDDEN,
+                ],
+            ),
+            $layout,
+            $rootBlock,
+            'root',
+        );
+        self::assertSame(self::HIDDEN, $block->config);
+        self::assertFalse($block->alwaysAvailable);
+        self::assertSame(0, (int) $this->loadRow('explayouts_block', $block->id)['always_available']);
+        self::assertSame(self::HIDDEN, $this->loadCopy($block->id)['config'] ?? null);
+
+        $copy = $handler->copyBlock($block, $rootBlock, 'root');
+        self::assertNotSame($block->id, $copy->id);
+        self::assertSame([self::HIDDEN, false], [$copy->config, $copy->alwaysAvailable]);
+        self::assertSame($this->loadCopy($block->id), $this->loadCopy($copy->id));
+
+        $title = $this->updateBlock($title, ['config' => self::HIDDEN, 'alwaysAvailable' => false]);
+        self::assertSame(self::HIDDEN, $title->config);
+        $title = $handler->restoreBlock($title, Value::STATUS_PUBLISHED);
+        self::assertSame([[], true], [$title->config, $title->alwaysAvailable]);
+        self::assertNull($this->loadCopy($title->id));
+    }
+
+    public function testSettingsOfNewBlocksAreRefusedWithoutTheColumns(): void
+    {
+        $this->layoutService->createDraft($this->loadPublishedLayout(), true);
+        $handler = $this->createCollectionHandler();
+        $collection = $handler->loadCollections($this->loadDraftBlock('Block 206'))['default'];
+
+        $this->expectException(ReadOnlyStorageException::class);
+        $handler->addItem($collection, $this->createItemStruct(170, self::HIDDEN), 0);
+    }
+
+    public function testBlockWhichIsNotTranslatableIsNotTranslated(): void
+    {
+        $this->addExponentialSettings();
+        $this->layoutService->createDraft($this->loadPublishedLayout(), true);
+        $block = $this->updateBlock($this->loadDraftBlock('Block 201'), ['isTranslatable' => false]);
+        self::assertFalse($block->isTranslatable);
+
+        $this->expectException(ReadOnlyStorageException::class);
+        $this->createBlockHandler()->updateBlockTranslation($block, 'de_DE', BlockTranslationUpdateStruct::fromArray(['parameters' => ['title' => 'Neu']]));
     }
 
     protected function createTransactionHandler(): TransactionHandlerInterface
@@ -551,6 +664,27 @@ final class LayoutSettingsTest extends CoreTestCase
     private function getDraftId(): int
     {
         return (int) $this->databaseConnection->fetchOne('SELECT id FROM explayouts_layout WHERE identifier = ? AND status = 1', [self::IDENTIFIER]);
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $config
+     */
+    private function createItemStruct(int $locationId, array $config = [], int $position = 0): ItemCreateStruct
+    {
+        return ItemCreateStruct::fromArray(['position' => $position, 'value' => $locationId, 'valueType' => 'ibexa_location', 'viewType' => null, 'config' => $config]);
+    }
+
+    /**
+     * Returns the values of the items in the copy, and if they have a configuration.
+     *
+     * @return array<int, array{int, bool}>
+     */
+    private function describeCopiedItems(int $blockId): array
+    {
+        return array_map(
+            static fn (array $item): array => [$item['value_id'], count($item['config']) > 0],
+            $this->loadCopy($blockId)['items'] ?? [],
+        );
     }
 
     /**

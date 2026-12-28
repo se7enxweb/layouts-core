@@ -13,11 +13,7 @@
   var $ = Core.$;
   var refusals = [];
 
-  var unavailable = [
-    '.left-toolbar .js-open',
-    '.left-toolbar .js-layout-mapper',
-    '.collection-items[data-disabled="true"]',
-  ].join(',');
+  var unavailable = '.left-toolbar .js-layout-mapper';
 
   function meta(name) {
     var element = document.querySelector('meta[name="nglayouts-storage-' + name + '"]');
@@ -33,11 +29,6 @@
       cancel_disabled: true,
       modal_options: { keyboard: false, backdrop: 'static' },
     }).on('apply', onClose || function () {}).open();
-  }
-
-  // Blocks and items cannot be dragged
-  if ($.ui && $.ui.sortable) {
-    $.ui.sortable.prototype._mouseCapture = function () { return false; };
   }
 
   document.addEventListener('click', function (event) {

@@ -290,30 +290,22 @@ final class LayoutEditingTest extends CoreTestCase
      */
     public static function refusedBlockChangeDataProvider(): iterable
     {
-        yield 'view type' => [
+        yield 'availability' => [
             static function (BlockUpdateStruct $struct): void {
                 // The parameter is written first and has to be rolled back
                 $struct->setParameterValue('title', 'New title');
-                $struct->viewType = 'title';
-            },
-            'en_GB',
-            'view type',
-        ];
-
-        yield 'translation' => [
-            static function (BlockUpdateStruct $struct): void {
-                $struct->setParameterValue('title', 'Neuer Titel');
-            },
-            'de_DE',
-            'translations of blocks',
-        ];
-
-        yield 'availability' => [
-            static function (BlockUpdateStruct $struct): void {
                 $struct->alwaysAvailable = false;
             },
             'en_GB',
             'availability of translations',
+        ];
+
+        yield 'parameter which has no translation in Exponential' => [
+            static function (BlockUpdateStruct $struct): void {
+                $struct->setParameterValue('link', LinkValue::fromArray(['linkType' => 'url', 'link' => 'https://example.com']));
+            },
+            'de_DE',
+            '"link" is the same in all languages',
         ];
 
         yield 'link which would be read differently' => [
@@ -382,7 +374,7 @@ final class LayoutEditingTest extends CoreTestCase
         $block = $this->blockService->loadBlockDraft(Uuid::fromString(self::TITLE_UUID));
         $before = $this->loadAllRows();
 
-        $this->assertRefused(fn () => $this->blockService->deleteBlock($block), 'deleteBlock', $before);
+        $this->assertRefused(fn () => $this->blockService->disableTranslations($block), 'availability of translations', $before);
         $this->assertRefused(fn () => $this->layoutService->deleteLayout($draft), 'deleteLayout', $before);
         $this->assertRefused(fn () => $this->layoutService->copyLayout($draft, $this->layoutService->newLayoutCopyStruct($draft)), 'copyLayout', $before);
     }

@@ -52,4 +52,12 @@ final class LocaleMapperTest extends TestCase
         $this->localeMapper->reset();
         self::assertSame('en', $this->localeMapper->getLocale(''));
     }
+
+    public function testGetLanguageCode(): void
+    {
+        $localeMapper = new LocaleMapper($this->gateway, 'en');
+
+        self::assertSame('ger-DE', $localeMapper->getLanguageCode('de_DE'));
+        self::assertNull($localeMapper->getLanguageCode('fr_FR'));
+    }
 }
