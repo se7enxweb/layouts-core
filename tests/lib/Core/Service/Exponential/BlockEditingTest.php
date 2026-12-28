@@ -237,6 +237,46 @@ final class BlockEditingTest extends CoreTestCase
         self::assertSame('Neueste Nachrichten', $translation->getParameter('title')->getValue());
     }
 
+    /**
+     * Newer versions of Exponential have more columns, and keep the values in a reserved parameter before the columns
+     * exist. This code does not know them, but must not lose them.
+     */
+    public function testUnknownColumnsAndTheReservedParameterAreKept(): void
+    {
+        $this->addColumns();
+        $expected = $this->getExtraValues('Block 205');
+        self::assertSame(['{"x":{"y":1}}', '0', '0', '{"config":{},"always_available":0}', ['overlay {"visibility":1}']], $expected);
+
+        // Changed, moved into another place, and moved to a zone together with its container
+        $this->updateBlock('Block 205', 'grid', 'standard');
+        $this->blockService->moveBlock($this->getBlock('Block 205'), $this->getBlock('Block 203'), 'left', 0);
+        self::assertSame($expected, $this->getExtraValues('Block 205'));
+        $this->blockService->moveBlockToZone($this->getBlock('Block 203'), $this->getZone('main'), 0);
+        self::assertSame($expected, $this->getExtraValues('Block 205'));
+
+        // Copied alone and in the container
+        $this->blockService->copyBlockToZone($this->getBlock('Block 205'), $this->getZone('main'));
+        $this->blockService->copyBlockToZone($this->getBlock('Block 203'), $this->getZone('main'));
+        self::assertCount(3, $this->getRows('Block 205'));
+        foreach ([0, 1, 2] as $index) {
+            self::assertSame($expected, $this->getExtraValues('Block 205', $index));
+        }
+
+        // Reverted: the values are those of the published block
+        $row = $this->getRow('Block 205');
+        $this->databaseConnection->update('explayouts_block', ['config' => null, 'always_available' => 1], ['id' => (int) $row['id']]);
+        $this->databaseConnection->delete('explayouts_block_parameter', ['block_id' => (int) $row['id'], 'name' => '_exp_fields']);
+        $this->blockService->restoreBlock($this->getBlock('Block 205'));
+        self::assertSame($expected, $this->getExtraValues('Block 205'));
+
+        // Deleted with everything they have
+        foreach ($this->getRows('Block 205') as $row) {
+            $this->blockService->deleteBlock($this->blockService->loadBlockDraft(Uuid::fromString((string) $row['uuid'])));
+            self::assertSame([], $this->getParameters($row));
+            self::assertSame([], $this->getItems($row));
+        }
+    }
+
     public function testDeleteBlocks(): void
     {
         $before = $this->loadAllRows();
@@ -460,6 +500,50 @@ final class BlockEditingTest extends CoreTestCase
         return $this->blockService->loadBlockDraft(
             Uuid::fromString((string) $this->getRow($name)['uuid']),
         );
+    }
+
+    /**
+     * Adds the columns of newer versions, with values for "Block 205" of the draft and of the published layout.
+     */
+    private function addColumns(): void
+    {
+        foreach (['explayouts_block' => ['config', 'always_available', 'translatable'], 'explayouts_collection_item' => ['view_type', 'config']] as $table => $columns) {
+            foreach ($columns as $column) {
+                $this->databaseConnection->executeStatement(
+                    sprintf('ALTER TABLE %s ADD COLUMN %s %s', $table, $column, in_array($column, ['always_available', 'translatable'], true) ? 'INT DEFAULT 1' : 'TEXT'),
+                );
+            }
+        }
+
+        $uuid = $this->getRow('Block 205')['uuid'];
+        $rows = array_filter($this->loadAllRows()['explayouts_block'], static fn (array $row): bool => $row['uuid'] === $uuid);
+        self::assertCount(2, $rows);
+
+        foreach ($rows as $row) {
+            $this->databaseConnection->update('explayouts_block', ['config' => '{"x":{"y":1}}', 'always_available' => 0, 'translatable' => 0], ['id' => (int) $row['id']]);
+            $this->databaseConnection->insert('explayouts_block_parameter', ['block_id' => (int) $row['id'], 'name' => '_exp_fields', 'value' => '{"config":{},"always_available":0}']);
+            foreach ($this->getCollectionRows($row) as $collectionRow) {
+                $this->databaseConnection->update('explayouts_collection_item', ['view_type' => 'overlay', 'config' => '{"visibility":1}'], ['collection_id' => (int) $collectionRow['id']]);
+            }
+        }
+    }
+
+    /**
+     * @return array<int, mixed>
+     */
+    private function getExtraValues(string $name, int $index = 0): array
+    {
+        $row = $this->getRows($name)[$index];
+        $collectionIds = array_column($this->getCollectionRows($row), 'id');
+        $itemRows = array_filter($this->loadAllRows()['explayouts_collection_item'], static fn (array $itemRow): bool => in_array($itemRow['collection_id'], $collectionIds, true));
+
+        return [
+            $row['config'],
+            $row['always_available'],
+            $row['translatable'],
+            $this->getParameters($row)['_exp_fields'] ?? null,
+            array_values(array_map(static fn (array $itemRow): string => $itemRow['view_type'] . ' ' . $itemRow['config'], $itemRows)),
+        ];
     }
 
     private function publish(): void
