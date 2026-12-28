@@ -135,7 +135,19 @@ position, the item follows the last result, as in Exponential. It is not repeate
 stored in `nglayouts_*` tables leave such an item out, as before.
 
 Blocks, query types and layout types which the application does not define do not break the page: such a block
-renders nothing, such a query finds nothing, and such a layout is shown with the `layout_2` layout type.
+is left out, such a query finds nothing, and such a layout is shown with the `layout_2` layout type.
+
+A block which is left out is written to the log as an error (channel `nglayouts`), and in debug mode a note is shown in
+its place. This is also done for a template block if the template of the page has no Twig block with its name. If such
+a block is not needed, e.g. because the header is a part of the page layout, add an empty one:
+`{% block header %}{% endblock %}`.
+
+Simple blocks which come with Exponential do not need a definition: image, card, alert, badge, progress bar, accordion,
+tabs, quote, spacer, divider, single content, hero, about, lead and features are shown with plain templates. To change
+one, add `block/exponential/<name>.html.twig` to the design, or define a block with the identifier which Exponential
+uses (e.g. `card`). An image chosen as content is shown with the `standard` view of the item. Grids, carousels and
+logos are shown as a list or a gallery. The components with their content in the CMS (`exp_component_hero` etc.) need
+their definitions and templates in the application, as they need them in Exponential.
 
 ## For developers
 
