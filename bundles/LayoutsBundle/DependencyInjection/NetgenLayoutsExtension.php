@@ -147,6 +147,7 @@ final class NetgenLayoutsExtension extends Extension implements PrependExtension
             'framework/assets.yaml' => 'framework',
             'framework/framework.yaml' => 'framework',
             'framework/security.yaml' => 'security',
+            'exponential_blocks.yaml' => 'netgen_layouts',
             'view/block_view.yaml' => 'netgen_layouts',
             'view/layout_view.yaml' => 'netgen_layouts',
             'view/item_view.yaml' => 'netgen_layouts',

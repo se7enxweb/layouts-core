@@ -8,6 +8,7 @@ use function array_key_first;
 use function array_keys;
 use function count;
 use function in_array;
+use function mb_strlen;
 use function mb_substr;
 use function str_starts_with;
 
@@ -15,7 +16,7 @@ use function str_starts_with;
  * Maps the identifiers used by Exponential Layouts to those registered in the application.
  *
  * An identifier which is registered in the application is never changed. An identifier which has no counterpart is
- * kept too, so the entity is shown with the "null" definition of its kind: such block renders nothing, such query
+ * kept too, so the entity is shown with the "null" definition of its kind: such block is only reported, such query
  * has no items and the rest of the page is shown as usual.
  *
  * @internal
@@ -42,6 +43,34 @@ final class IdentifierMap
         // A list in an application which does not have the view type
         'product_highlight' => ['list', 'product_highlight'],
         'exp_content_field' => ['ibexa_content_field', null],
+        // Lists and galleries with another name
+        'grid' => ['list', 'grid'],
+        'carousel' => ['gallery', 'slider'],
+        'logos' => ['gallery', 'grid_gallery'],
+    ];
+
+    /**
+     * Blocks which come with Exponential and are shown with a plain template if the application does not have them.
+     * Their definitions have this prefix here, so they are never mixed up with those of the application.
+     */
+    private const string STANDARD_BLOCK_PREFIX = 'exponential_';
+
+    private const array STANDARD_BLOCKS = [
+        'image',
+        'spacer',
+        'divider',
+        'card',
+        'alert',
+        'badge',
+        'progress',
+        'accordion',
+        'tabs',
+        'quote',
+        'single',
+        'hero',
+        'about',
+        'lead',
+        'features',
     ];
 
     /**
@@ -268,7 +297,8 @@ final class IdentifierMap
         if ($definition === null) {
             [$mappedIdentifier, $mappedViewType] = str_starts_with($identifier, self::COMPONENT_PREFIX) ?
                 [self::PLATFORM_COMPONENT_PREFIX . mb_substr($identifier, 14), null] :
-                self::BLOCK_DEFINITIONS[$identifier] ?? [$identifier, null];
+                self::BLOCK_DEFINITIONS[$identifier] ??
+                [in_array($identifier, self::STANDARD_BLOCKS, true) ? self::STANDARD_BLOCK_PREFIX . $identifier : $identifier, null];
 
             $definition = $this->definitions->getBlockDefinition($mappedIdentifier);
             if ($definition === null) {
@@ -306,6 +336,11 @@ final class IdentifierMap
      */
     public function getExponentialBlockDefinition(string $identifier): string
     {
+        $standardBlock = mb_substr($identifier, mb_strlen(self::STANDARD_BLOCK_PREFIX));
+        if ($identifier === self::STANDARD_BLOCK_PREFIX . $standardBlock && in_array($standardBlock, self::STANDARD_BLOCKS, true)) {
+            return $standardBlock;
+        }
+
         return str_starts_with($identifier, self::PLATFORM_COMPONENT_PREFIX) ?
             self::COMPONENT_PREFIX . mb_substr($identifier, 16) :
             self::EXPONENTIAL_BLOCK_DEFINITIONS[$identifier] ?? $identifier;
