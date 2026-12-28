@@ -7,7 +7,6 @@ namespace Netgen\Bundle\LayoutsBundle\Tests\DependencyInjection\CompilerPass;
 use Matthias\SymfonyDependencyInjectionTest\PhpUnit\AbstractContainerBuilderTestCase;
 use Netgen\Bundle\LayoutsBundle\DependencyInjection\CompilerPass\ExponentialStoragePass;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\ParameterBag\FrozenParameterBag;
 
@@ -23,25 +22,14 @@ final class ExponentialStoragePassTest extends AbstractContainerBuilderTestCase
         $this->container->addCompilerPass(new ExponentialStoragePass());
     }
 
-    #[DataProvider('conversionMapDataProvider')]
-    public function testProcess(string $parameterName): void
+    public function testProcess(): void
     {
         $this->setDefinition(self::SERVICE_NAME, (new Definition(null, [null, 'en', []]))->setPublic(true));
-        $this->setParameter($parameterName, ['ger-DE' => 'de_DE']);
+        $this->setParameter('ibexa.locale.conversion_map', ['ger-DE' => 'de_DE']);
 
         $this->compile();
 
-        $this->assertContainerBuilderHasServiceDefinitionWithArgument(self::SERVICE_NAME, 2, '%' . $parameterName . '%');
-    }
-
-    /**
-     * @return iterable<array{string}>
-     */
-    public static function conversionMapDataProvider(): iterable
-    {
-        yield ['ibexa.locale.conversion_map'];
-
-        yield ['ezpublish.locale.conversion_map'];
+        $this->assertContainerBuilderHasServiceDefinitionWithArgument(self::SERVICE_NAME, 2, '%ibexa.locale.conversion_map%');
     }
 
     public function testProcessWithoutConversionMap(): void
