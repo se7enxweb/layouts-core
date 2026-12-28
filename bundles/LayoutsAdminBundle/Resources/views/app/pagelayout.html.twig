@@ -40,6 +40,9 @@
     {% if nglayouts_admin.storageLimited %}
         <link rel="stylesheet" href="{{ asset('limited-storage.css', 'nglayouts_admin_css') }}">
         <meta name="nglayouts-storage-title" content="{{ 'storage.limited.title'|trans }}">
+        <meta name="nglayouts-storage-denied" content="{{ 'storage.limited.denied'|trans }}">
+        <meta name="nglayouts-storage-missing" content="{{ 'storage.limited.missing'|trans }}">
+        <meta name="nglayouts-storage-layouts" content="{{ path('nglayouts_admin_layouts_index') }}">
     {% endif %}
 
     {{ nglayouts_template_plugin('app.stylesheets') }}
