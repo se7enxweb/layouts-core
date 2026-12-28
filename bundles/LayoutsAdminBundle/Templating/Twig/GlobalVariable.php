@@ -65,4 +65,20 @@ final class GlobalVariable
     {
         return $this->storageCapabilities === null || $this->storageCapabilities->supportsItemType($valueType);
     }
+
+    /**
+     * Returns if the storage of the layouts supports mappings with targets of the type.
+     */
+    public function supportsTargetType(string $targetType): bool
+    {
+        return $this->storageCapabilities === null || $this->storageCapabilities->supportsTargetType($targetType);
+    }
+
+    /**
+     * Returns if the storage of the layouts supports mappings with conditions of the type.
+     */
+    public function supportsConditionType(string $conditionType): bool
+    {
+        return $this->storageCapabilities === null || $this->storageCapabilities->supportsConditionType($conditionType);
+    }
 }

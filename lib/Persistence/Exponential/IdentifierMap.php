@@ -415,6 +415,32 @@ final class IdentifierMap
         return $mappedType !== null && $this->definitions->hasConditionType($mappedType) ? $mappedType : null;
     }
 
+    /**
+     * Returns the type with which Exponential stores new targets of the provided type, or null if it has none.
+     *
+     * The prefix is stored with a slash at the start, as this is the only type which can have all pages.
+     */
+    public function getNewTargetType(string $targetType): ?string
+    {
+        $types = $this->getExponentialTargetTypes($targetType);
+
+        return in_array('path_info_prefix', $types, true) ? 'path_info_prefix' : ($types[0] ?? null);
+    }
+
+    /**
+     * Returns the type with which Exponential stores new conditions of the provided type, or null if it has none.
+     */
+    public function getNewConditionType(string $conditionType): ?string
+    {
+        foreach (array_keys(self::CONDITION_TYPES) as $type) {
+            if ($this->getConditionType($type) === $conditionType) {
+                return $type;
+            }
+        }
+
+        return null;
+    }
+
     private function usesFallbackLayoutType(string $layoutType): bool
     {
         return $this->definitions->getLayoutType($layoutType) === null

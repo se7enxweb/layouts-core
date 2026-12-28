@@ -6,21 +6,17 @@ namespace Netgen\Layouts\Persistence\Exponential;
 
 use Closure;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 use Ramsey\Uuid\Uuid;
 
-use function array_chunk;
 use function array_column;
 use function array_diff_key;
-use function array_fill;
 use function array_filter;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
-use function implode;
 use function json_encode;
 use function max;
 use function sha1;
@@ -42,11 +38,7 @@ use function time;
  */
 final class LayoutWriter
 {
-    private const MAX_IDS = 500;
-
-    private Connection $connection;
-
-    private Gateway $gateway;
+    use RowWriterTrait;
 
     private ChangeNotifier $changeNotifier;
 
@@ -522,48 +514,6 @@ final class LayoutWriter
     }
 
     /**
-     * Makes all of the changes, or none of them. Rows which were read before the change are forgotten.
-     *
-     * @param \Closure(): void $changes
-     */
-    private function write(Closure $changes): void
-    {
-        try {
-            $this->connection->isTransactionActive() ? $changes() : $this->connection->transactional($changes);
-        } finally {
-            $this->gateway->reset();
-        }
-    }
-
-    /**
-     * @param array<string, mixed> $values
-     */
-    private function updateRow(string $table, int $id, array $values): void
-    {
-        $this->write(
-            function () use ($table, $id, $values): void {
-                $this->connection->update($table, $values, ['id' => $id]);
-                $this->checkRow($table, $id, $values);
-            },
-        );
-    }
-
-    /**
-     * MySQL can shorten a value which is too long without an error.
-     *
-     * @param array<string, mixed> $values
-     */
-    private function checkRow(string $table, int $id, array $values): void
-    {
-        $row = $this->fetchRows($table, 'id', [$id])[0] ?? [];
-        foreach ($values as $column => $value) {
-            if ((string) ($row[$column] ?? '') !== (string) $value) {
-                throw ReadOnlyStorageException::cannotStore(sprintf('the database cannot hold the value of "%s"', $column));
-            }
-        }
-    }
-
-    /**
      * Exponential activates the rules which wait for the layout after it checks the other rules of the page. It does
      * so for a layout which is published here too, if its version looks for such layouts.
      */
@@ -863,74 +813,6 @@ final class LayoutWriter
         }
 
         return $ids;
-    }
-
-    /**
-     * Inserts the copy of the row with the provided values changed, and returns its ID.
-     *
-     * @param array<string, mixed> $row
-     * @param array<string, mixed> $values
-     */
-    private function insertCopy(string $table, array $row, array $values): int
-    {
-        $row = $values + $row;
-        unset($row['id']);
-
-        // The names of sequences are not known in PostgreSQL
-        if ($this->connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
-            return (int) $this->connection->fetchOne(
-                sprintf(
-                    'INSERT INTO %s (%s) VALUES (%s) RETURNING id',
-                    $table,
-                    implode(', ', array_keys($row)),
-                    implode(', ', array_fill(0, count($row), '?')),
-                ),
-                array_values($row),
-            );
-        }
-
-        $this->connection->insert($table, $row);
-
-        return (int) $this->connection->lastInsertId();
-    }
-
-    /**
-     * @param int[] $values
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    private function fetchRows(string $table, string $column, array $values, string $order = 'id ASC'): array
-    {
-        if (count($values) === 0) {
-            return [];
-        }
-
-        $rows = [];
-        foreach (array_chunk($values, self::MAX_IDS) as $chunk) {
-            $chunkRows = $this->connection->executeQuery(
-                sprintf('SELECT * FROM %s WHERE %s IN (?) ORDER BY %s', $table, $column, $order),
-                [$chunk],
-                [Connection::PARAM_INT_ARRAY],
-            )->fetchAllAssociative();
-
-            $rows = [...$rows, ...$chunkRows];
-        }
-
-        return $rows;
-    }
-
-    /**
-     * @param int[] $values
-     */
-    private function deleteRows(string $table, string $column, array $values): void
-    {
-        foreach (array_chunk($values, self::MAX_IDS) as $chunk) {
-            $this->connection->executeStatement(
-                sprintf('DELETE FROM %s WHERE %s IN (?)', $table, $column),
-                [$chunk],
-                [Connection::PARAM_INT_ARRAY],
-            );
-        }
     }
 
     /**

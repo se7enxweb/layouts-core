@@ -41,7 +41,9 @@ use Netgen\Layouts\Persistence\Exponential\LocaleMapper;
 use Netgen\Layouts\Persistence\Exponential\ParameterDenormalizer;
 use Netgen\Layouts\Persistence\Exponential\ParameterNormalizer;
 use Netgen\Layouts\Persistence\Exponential\ReferenceResolver;
+use Netgen\Layouts\Persistence\Exponential\RuleDraftStorage;
 use Netgen\Layouts\Persistence\Exponential\RuleMatcher;
+use Netgen\Layouts\Persistence\Exponential\RuleWriter;
 use Netgen\Layouts\Persistence\Handler\BlockHandlerInterface;
 use Netgen\Layouts\Persistence\Handler\CollectionHandlerInterface;
 use Netgen\Layouts\Persistence\Handler\LayoutHandlerInterface;
@@ -190,7 +192,15 @@ trait TestCaseTrait
 
     private function createLayoutResolverHandler(): LayoutResolverHandlerInterface
     {
-        return new LayoutResolverHandler($this->gateway, $this->identifierMap, new RuleMatcher());
+        $draftStorage = new RuleDraftStorage($this->databaseConnection, $this->gateway);
+
+        return new LayoutResolverHandler(
+            $this->gateway,
+            $this->identifierMap,
+            new RuleMatcher(),
+            new RuleWriter($this->databaseConnection, $this->gateway, $draftStorage, $this->changeNotifier),
+            $draftStorage,
+        );
     }
 
     /**

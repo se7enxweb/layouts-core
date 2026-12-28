@@ -136,6 +136,7 @@ menu.main_menu.layouts: 'Layouts'
 menu.main_menu.shared_layouts: 'Shared layouts'
 menu.main_menu.transfer: 'Import'
 
+storage.limited.title: 'Change not saved'
 storage.limited.layouts: 'The layouts of this site are stored by Exponential Layouts. You can create, copy, edit and publish them here. Published layouts are deleted in Exponential.'
-storage.limited.rules: 'The layouts of this site are stored by Exponential Layouts. Mappings are shown here, but can only be changed in Exponential.'
+storage.limited.rules: 'The layouts of this site are stored by Exponential Layouts. Mappings can be created, changed, ordered and deleted here, with the targets and conditions which Exponential knows.'
 storage.limited.import: 'The layouts of this site are stored by Exponential Layouts. Layouts and mappings cannot be imported here. They are created in Exponential.'

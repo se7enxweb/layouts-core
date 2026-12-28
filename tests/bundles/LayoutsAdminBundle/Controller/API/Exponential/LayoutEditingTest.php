@@ -116,7 +116,7 @@ final class LayoutEditingTest extends JsonApiTestCase
         $this->assertException(
             $this->client->getResponse(),
             Response::HTTP_UNPROCESSABLE_ENTITY,
-            '/can only be edited in Exponential/',
+            '/a published layout can be used by mappings/',
         );
     }
 

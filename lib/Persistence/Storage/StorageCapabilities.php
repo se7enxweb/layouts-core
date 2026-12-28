@@ -24,22 +24,22 @@ final class StorageCapabilities
     private const NOT_SUPPORTED_BY_EXPONENTIAL = [
         'nglayouts:layout:delete',
         'nglayouts:layout:edit_description',
-        'nglayouts:mapping:edit',
+        'nglayouts:mapping:edit_description',
         'nglayouts:mapping:edit_group',
-        'nglayouts:mapping:activate',
         'nglayouts:mapping:activate_group',
-        'nglayouts:mapping:delete',
-        'nglayouts:mapping:reorder',
     ];
 
     private StorageSelector $storageSelector;
 
     private ?Gateway $gateway;
 
-    public function __construct(StorageSelector $storageSelector, ?Gateway $gateway = null)
+    private ?IdentifierMap $identifierMap;
+
+    public function __construct(StorageSelector $storageSelector, ?Gateway $gateway = null, ?IdentifierMap $identifierMap = null)
     {
         $this->storageSelector = $storageSelector;
         $this->gateway = $gateway;
+        $this->identifierMap = $identifierMap;
     }
 
     /**
@@ -82,6 +82,22 @@ final class StorageCapabilities
     public function supportsItemType(string $valueType): bool
     {
         return !$this->isLimited() || $valueType === CollectionHandler::ITEM_VALUE_TYPE;
+    }
+
+    /**
+     * Returns if mappings can have new targets of the type.
+     */
+    public function supportsTargetType(string $targetType): bool
+    {
+        return !$this->isLimited() || ($this->identifierMap !== null && $this->identifierMap->getNewTargetType($targetType) !== null);
+    }
+
+    /**
+     * Returns if mappings can have new conditions of the type.
+     */
+    public function supportsConditionType(string $conditionType): bool
+    {
+        return !$this->isLimited() || ($this->identifierMap !== null && $this->identifierMap->getNewConditionType($conditionType) !== null);
     }
 
     public function supports(string $change): bool

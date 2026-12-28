@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension;
 
+use Netgen\Bundle\LayoutsAdminBundle\Form\Admin\Type\CopyRuleType;
 use Netgen\Layouts\API\Values\Collection\Query;
 use Netgen\Layouts\Collection\Form\QueryEditType;
 use Netgen\Layouts\Layout\Form\CopyType as LayoutCopyType;
@@ -29,6 +30,7 @@ final class StorageCapabilitiesExtension extends AbstractTypeExtension
      */
     private const FIELDS = [
         'description' => 'nglayouts:layout:edit_description',
+        'layout_description' => 'nglayouts:layout:edit_description',
     ];
 
     private StorageCapabilities $storageCapabilities;
@@ -87,6 +89,7 @@ final class StorageCapabilitiesExtension extends AbstractTypeExtension
             LayoutCreateType::class,
             LayoutCopyType::class,
             QueryEditType::class,
+            CopyRuleType::class,
         ];
     }
 

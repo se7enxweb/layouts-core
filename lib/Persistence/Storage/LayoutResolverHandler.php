@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Netgen\Layouts\Persistence\Storage;
 
 use Netgen\Layouts\Persistence\Handler\LayoutResolverHandlerInterface;
+use Netgen\Layouts\Persistence\Handler\RulePublishHandlerInterface;
 use Netgen\Layouts\Persistence\Values\Layout\Layout;
 use Netgen\Layouts\Persistence\Values\LayoutResolver\Condition;
 use Netgen\Layouts\Persistence\Values\LayoutResolver\ConditionCreateStruct;
@@ -26,7 +27,7 @@ use Netgen\Layouts\Persistence\Values\LayoutResolver\TargetUpdateStruct;
 /**
  * Passes every call to the handler of the tables which hold the rules of the site.
  */
-final class LayoutResolverHandler implements LayoutResolverHandlerInterface
+final class LayoutResolverHandler implements LayoutResolverHandlerInterface, RulePublishHandlerInterface
 {
     private LayoutResolverHandlerInterface $platformHandler;
 
@@ -237,6 +238,13 @@ final class LayoutResolverHandler implements LayoutResolverHandlerInterface
     public function deleteCondition(Condition $condition): void
     {
         $this->handler()->deleteCondition($condition);
+    }
+
+    public function publishRule(Rule $rule): ?Rule
+    {
+        $handler = $this->handler();
+
+        return $handler instanceof RulePublishHandlerInterface ? $handler->publishRule($rule) : null;
     }
 
     private function handler(): LayoutResolverHandlerInterface

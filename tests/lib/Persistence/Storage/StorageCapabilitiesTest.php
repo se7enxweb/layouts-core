@@ -62,8 +62,12 @@ final class StorageCapabilitiesTest extends TestCase
             ['nglayouts:collection:edit', true],
             ['nglayouts:collection:items', true],
             ['nglayouts:layout:link_zone', true],
-            ['nglayouts:mapping:edit', false],
-            ['nglayouts:mapping:activate', false],
+            ['nglayouts:mapping:edit', true],
+            ['nglayouts:mapping:edit_description', false],
+            ['nglayouts:mapping:activate', true],
+            ['nglayouts:mapping:delete', true],
+            ['nglayouts:mapping:reorder', true],
+            ['nglayouts:mapping:edit_group', false],
         ];
     }
 
@@ -92,8 +96,26 @@ final class StorageCapabilitiesTest extends TestCase
         self::assertFalse($capabilities->supportsItemType('ibexa_content'));
     }
 
+    public function testMappingsOfExponential(): void
+    {
+        $capabilities = $this->createCapabilities(StorageSelector::STORAGE_EXPONENTIAL);
+
+        self::assertTrue($capabilities->supportsTargetType('ibexa_location'));
+        self::assertTrue($capabilities->supportsTargetType('ibexa_semantic_path_info_prefix'));
+        self::assertFalse($capabilities->supportsTargetType('path_info'));
+        self::assertFalse($capabilities->supportsTargetType('route'));
+        self::assertTrue($capabilities->supportsConditionType('ibexa_site_access'));
+        self::assertTrue($capabilities->supportsConditionType('time'));
+        self::assertFalse($capabilities->supportsConditionType('exception'));
+
+        $capabilities = $this->createCapabilities(StorageSelector::STORAGE_PLATFORM);
+
+        self::assertTrue($capabilities->supportsTargetType('route'));
+        self::assertTrue($capabilities->supportsConditionType('exception'));
+    }
+
     private function createCapabilities(string $storage): StorageCapabilities
     {
-        return new StorageCapabilities(new StorageSelector($this->gateway, $storage), $this->gateway);
+        return new StorageCapabilities(new StorageSelector($this->gateway, $storage), $this->gateway, $this->identifierMap);
     }
 }

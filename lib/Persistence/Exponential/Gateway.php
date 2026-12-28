@@ -20,6 +20,7 @@ use function mb_strtolower;
 use function mb_strtoupper;
 use function method_exists;
 use function serialize;
+use function str_starts_with;
 use function usort;
 
 /**
@@ -538,6 +539,32 @@ final class Gateway
     public function hasSiteData(string $name): bool
     {
         return count($this->fetchFromOptionalTable('ezsite_data', 'SELECT name FROM ezsite_data WHERE name = ?', [$name])) > 0;
+    }
+
+    /**
+     * Returns the entries of the site data whose names begin with the prefix, by their name.
+     *
+     * @return array<string, string>
+     */
+    public function loadSiteData(string $prefix): array
+    {
+        $values = [];
+        foreach ($this->fetchFromOptionalTable('ezsite_data', 'SELECT name, value FROM ezsite_data WHERE name LIKE ? ORDER BY name ASC', [$prefix . '%']) as $row) {
+            // The underscore stands for any character
+            if (str_starts_with((string) $row['name'], $prefix)) {
+                $values[(string) $row['name']] = (string) $row['value'];
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function loadRule(int $ruleId): ?array
+    {
+        return $this->fetch('SELECT * FROM explayouts_rule WHERE id = ?', [$ruleId])[0] ?? null;
     }
 
     /**

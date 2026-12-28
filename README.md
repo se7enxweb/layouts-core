@@ -46,10 +46,11 @@ These layouts can be edited here in part. What works on `explayouts_*` tables:
 * adding, copying, moving, reverting and deleting blocks, also in containers,
 * changing the name, the view types and the parameters of blocks,
 * translating texts of blocks to any language of the site,
-* filling lists: picking, moving and removing items, queries with their parameters, offset and limit.
+* filling lists: picking, moving and removing items, queries with their parameters, offset and limit,
+* creating, copying, changing, ordering, enabling, disabling and deleting mappings.
 
 Each change is one database transaction, and the result is what Exponential stores for the same change. Everything
-else (mappings, deleting published layouts) has to be done in Exponential. Such a change is refused with
+else (e.g. deleting published layouts) has to be done in Exponential. Such a change is refused with
 `Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException` before anything is saved, and the administration
 interface shows the reason.
 
@@ -69,6 +70,16 @@ selected location, and does not know sections and states. Without a selected top
 without a selected location it searches everywhere, as in Exponential. Picked items are put
 between the results of a query only if the list starts with the first result. Lists whose content is set in the
 parameters of the block cannot be changed here until another type of list is chosen for them.
+
+Mappings can have the targets and conditions which Exponential knows: a location, a subtree, a path and the start of a
+path, and the siteaccess, the content type, a query or route parameter and the time. Exponential has no groups of
+mappings and no descriptions. A mapping which has other conditions keeps them and is not used here.
+
+Exponential has no drafts of mappings. A draft is therefore kept in the table `ezsite_data`, in an entry of its own
+(`explayouts_rule_draft_<id>`), until it is published or discarded. If the mapping was changed or deleted in Exponential
+in the meantime, the draft is not published. Drafts which nobody changed for 30 days are deleted when another one is
+saved. A mapping which waits for a layout is enabled by Exponential when that layout is published, and only its targets
+and conditions can be changed before.
 
 The administration shows what is not available: such buttons are hidden or gray, and explain why.
 
