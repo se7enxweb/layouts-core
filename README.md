@@ -70,7 +70,9 @@ The settings which 1.6 of the extension has for blocks and items are used on the
 the page not cached or cached for a limited time, and hidden in languages without a translation. The page is cached at
 most until the next scheduled change. The item view type is used when the block has it here as well.
 
-Settings which are not changed here are left exactly as they are, including those this application does not know. While
+The editor here does not have fields for visibility and the page cache, unless the application registers such a
+configuration for its blocks: they are set in Exponential. Settings which are not changed here are left exactly as they
+are, including those this application does not know. While
 servers with an older version of the extension use the same database (`[ExtraFieldSettings] OlderServers`), a change
 is also written to the copy which they pass on.
 
