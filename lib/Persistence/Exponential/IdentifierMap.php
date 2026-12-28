@@ -44,6 +44,113 @@ final class IdentifierMap
         'exp_content_field' => ['ibexa_content_field', null],
     ];
 
+    /**
+     * Identifiers used for new blocks, by the identifier of the platform.
+     */
+    private const EXPONENTIAL_BLOCK_DEFINITIONS = [
+        'twig_block' => 'tpl_block',
+        'html_snippet' => 'html',
+        'external_video' => 'video',
+        'ibexa_content_field' => 'exp_content_field',
+    ];
+
+    /**
+     * Block definitions which come with Exponential and have a definition of the platform, with the parameters which
+     * Exponential shows in the language of the page.
+     */
+    private const TRANSLATABLE_PARAMETERS = [
+        'column' => [],
+        'two_columns' => [],
+        'three_columns' => [],
+        'four_columns' => [],
+        'tpl_block' => [],
+        'text' => ['content'],
+        'title' => ['title'],
+        'html' => ['content'],
+        'rich_text' => ['content'],
+        'markdown' => ['content'],
+        'button' => ['text', 'label'],
+        'video' => ['caption'],
+        'map' => [],
+        'full_view' => [],
+        'list' => [],
+        'list_zigzag' => [],
+        'list_accordion' => [],
+        'gallery' => [],
+        'slider' => [],
+        'thumb_gallery' => [],
+        'grid_gallery' => [],
+        'sushi_bar' => [],
+        'exp_component_hero' => [],
+        'exp_component_features' => [],
+        'exp_component_about' => [],
+        'exp_component_logos' => [],
+        'exp_component_quote' => [],
+        'exp_component_lead' => [],
+    ];
+
+    /**
+     * Queries which Exponential runs for the collection of a block, with their identifiers there and the parameters
+     * which it uses. Other queries of Exponential are only used in the parameters of a block.
+     */
+    private const COLLECTION_QUERY_TYPES = [
+        'ibexa_content_search' => [
+            'exponential_content_search',
+            [
+                'use_current_location',
+                'parent_location_id',
+                'sort_type',
+                'sort_direction',
+                'query_type',
+                'only_main_locations',
+                'exclude_current_location',
+                'filter_by_content_type',
+                'content_types',
+                'content_types_filter',
+                'filter_by_section',
+                'sections',
+                'filter_by_object_state',
+                'object_states',
+            ],
+        ],
+        'content_by_topic' => [
+            'content_by_topic',
+            [
+                'use_topic_from_current_content',
+                'topic_content_id',
+                'use_current_location',
+                'parent_location_id',
+                'sort_type',
+                'sort_direction',
+                'query_type',
+                'only_main_locations',
+                'filter_by_content_type',
+                'content_types',
+                'content_types_filter',
+                'filter_by_section',
+                'sections',
+                'filter_by_object_state',
+                'object_states',
+            ],
+        ],
+    ];
+
+    /**
+     * Parameters of such queries for which Exponential only knows some of the values. It acts as if the first one was
+     * set, whatever is stored.
+     */
+    private const COLLECTION_QUERY_VALUES = [
+        'content_by_topic' => [
+            'use_current_location' => [false],
+            'sort_type' => ['date_published', 'date_modified', 'content_name'],
+            'query_type' => ['tree'],
+            'only_main_locations' => [true],
+            'content_types_filter' => ['include'],
+            'filter_by_section' => [false],
+            'filter_by_object_state' => [false],
+        ],
+    ];
+
     private const QUERY_TYPES = [
         'exponential_content_search' => 'ibexa_content_search',
         'exp_content_relation_list' => 'ibexa_content_relation_list',
@@ -74,6 +181,18 @@ final class IdentifierMap
     ];
 
     /**
+     * Zones of the layout types which Exponential and the platform have in common.
+     */
+    private const LAYOUT_TYPES = [
+        'layout_1' => ['main'],
+        'layout_2' => ['header', 'post_header', 'main', 'pre_footer', 'footer'],
+        'layout_3' => ['header', 'post_header', 'left', 'right', 'pre_footer', 'footer'],
+        'layout_4' => ['header', 'post_header', 'left', 'right', 'pre_footer', 'footer'],
+        'layout_5' => ['header', 'post_header', 'left', 'right', 'pre_footer', 'footer'],
+        'layout_6' => ['header', 'post_header', 'top', 'left', 'center', 'right', 'pre_footer', 'footer'],
+    ];
+
+    /**
      * The layout type which shows the layouts whose type is not registered, and its zones for the zones which do
      * not go to the default one.
      */
@@ -96,6 +215,32 @@ final class IdentifierMap
     public function __construct(Definitions $definitions)
     {
         $this->definitions = $definitions;
+    }
+
+    /**
+     * Returns if the layout type comes with Exponential. Other ones can come from the project.
+     */
+    public static function isExponentialLayoutType(string $layoutType): bool
+    {
+        return isset(self::LAYOUT_TYPES[$layoutType]);
+    }
+
+    /**
+     * Returns the zones which the layout type has in Exponential. They are not known for types of the project.
+     *
+     * @return string[]
+     */
+    public static function getExponentialZones(string $layoutType): array
+    {
+        return self::LAYOUT_TYPES[$layoutType] ?? [];
+    }
+
+    /**
+     * Returns if the layout type has the zone in Exponential. It is not known for types of the project.
+     */
+    public static function isExponentialZone(string $layoutType, string $zoneIdentifier): bool
+    {
+        return in_array($zoneIdentifier, self::LAYOUT_TYPES[$layoutType] ?? [$zoneIdentifier], true);
     }
 
     public function getLayoutType(string $layoutType): string
@@ -133,8 +278,12 @@ final class IdentifierMap
                 return [$identifier, $viewType, $itemViewType];
             }
 
+            // The galleries differ only in the view type which a new block gets, any of them can have the other ones
+            if ($mappedViewType !== null && !($mappedIdentifier === 'gallery' && $definition->hasViewType($viewType))) {
+                $viewType = $mappedViewType;
+            }
+
             $identifier = $mappedIdentifier;
-            $viewType = $mappedViewType ?? $viewType;
         }
 
         // Some definitions only know their view types when they have the block. Nothing is changed for them.
@@ -153,6 +302,69 @@ final class IdentifierMap
         }
 
         return [$identifier, $viewType, $itemViewType];
+    }
+
+    /**
+     * Returns the identifier under which Exponential stores new blocks of the platform block definition.
+     */
+    public function getExponentialBlockDefinition(string $identifier): string
+    {
+        return str_starts_with($identifier, self::PLATFORM_COMPONENT_PREFIX) ?
+            self::COMPONENT_PREFIX . substr($identifier, 16) :
+            self::EXPONENTIAL_BLOCK_DEFINITIONS[$identifier] ?? $identifier;
+    }
+
+    /**
+     * Returns if the block definition comes with Exponential. Other definitions can come from the project.
+     */
+    public function isExponentialBlockDefinition(string $identifier): bool
+    {
+        return isset(self::TRANSLATABLE_PARAMETERS[$identifier]);
+    }
+
+    /**
+     * Returns the identifier of the Exponential block definition which has the view type, for a block which is changed
+     * to it. Some of the definitions are only another name for one of the view types of the list.
+     */
+    public function getBlockDefinitionForViewType(string $identifier, string $viewType): string
+    {
+        [$mappedIdentifier, $mappedViewType] = self::BLOCK_DEFINITIONS[$identifier] ?? [$identifier, null];
+
+        return $mappedIdentifier === 'list' && $mappedViewType === $identifier && $viewType !== $mappedViewType ? 'list' : $identifier;
+    }
+
+    /**
+     * Returns if Exponential shows the translation of the parameter. It is not known for definitions of the project.
+     */
+    public function isTranslatableInExponential(string $identifier, string $parameterName): bool
+    {
+        return in_array($parameterName, self::TRANSLATABLE_PARAMETERS[$identifier] ?? [$parameterName], true);
+    }
+
+    /**
+     * Returns the identifier of the query in Exponential, or null if Exponential does not run it for a collection.
+     */
+    public static function getCollectionQueryType(string $type): ?string
+    {
+        return self::COLLECTION_QUERY_TYPES[$type][0] ?? null;
+    }
+
+    /**
+     * Returns if Exponential uses the parameter when it runs the query for a collection.
+     */
+    public static function isCollectionQueryParameter(string $type, string $parameterName): bool
+    {
+        return in_array($parameterName, self::COLLECTION_QUERY_TYPES[$type][1] ?? [], true);
+    }
+
+    /**
+     * Returns the values which Exponential knows for parameters of the query. It knows all values of other parameters.
+     *
+     * @return array<string, array<int, bool|string>>
+     */
+    public static function getCollectionQueryValues(string $type): array
+    {
+        return self::COLLECTION_QUERY_VALUES[$type] ?? [];
     }
 
     public function getQueryType(string $type): string
@@ -201,6 +413,32 @@ final class IdentifierMap
         $mappedType = self::CONDITION_TYPES[$type] ?? null;
 
         return $mappedType !== null && $this->definitions->hasConditionType($mappedType) ? $mappedType : null;
+    }
+
+    /**
+     * Returns the type with which Exponential stores new targets of the provided type, or null if it has none.
+     *
+     * The prefix is stored with a slash at the start, as this is the only type which can have all pages.
+     */
+    public function getNewTargetType(string $targetType): ?string
+    {
+        $types = $this->getExponentialTargetTypes($targetType);
+
+        return in_array('path_info_prefix', $types, true) ? 'path_info_prefix' : ($types[0] ?? null);
+    }
+
+    /**
+     * Returns the type with which Exponential stores new conditions of the provided type, or null if it has none.
+     */
+    public function getNewConditionType(string $conditionType): ?string
+    {
+        foreach (array_keys(self::CONDITION_TYPES) as $type) {
+            if ($this->getConditionType($type) === $conditionType) {
+                return $type;
+            }
+        }
+
+        return null;
     }
 
     private function usesFallbackLayoutType(string $layoutType): bool

@@ -33,4 +33,12 @@ final class ReadOnlyStorageException extends RuntimeException implements Excepti
             ),
         );
     }
+
+    /**
+     * Used when the change could be stored, but not in this way or not at this moment.
+     */
+    public static function notSaved(string $reason): self
+    {
+        return new self(sprintf('The change is not saved: %s.', $reason));
+    }
 }

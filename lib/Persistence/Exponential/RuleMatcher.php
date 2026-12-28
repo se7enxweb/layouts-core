@@ -5,22 +5,31 @@ declare(strict_types=1);
 namespace Netgen\Layouts\Persistence\Exponential;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use Exception;
+use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 
+use function array_filter;
 use function array_map;
 use function array_values;
 use function checkdate;
+use function count;
 use function in_array;
 use function is_array;
 use function is_numeric;
 use function is_scalar;
 use function json_decode;
+use function json_encode;
 use function ltrim;
 use function preg_match;
 use function sprintf;
 use function str_contains;
 use function str_starts_with;
 use function trim;
+
+use const JSON_THROW_ON_ERROR;
+use const JSON_UNESCAPED_SLASHES;
+use const JSON_UNESCAPED_UNICODE;
 
 /**
  * Matches the targets of Exponential Layouts rules and converts the values of targets and conditions to the format
@@ -116,6 +125,144 @@ final class RuleMatcher
         return $decodedValue ?? $value;
     }
 
+    /**
+     * Returns the value in the format of Exponential.
+     *
+     * @param mixed $value
+     *
+     * @throws \Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException If Exponential would read another value
+     */
+    public function denormalizeTargetValue(string $type, $value): string
+    {
+        $text = is_scalar($value) ? trim((string) $value) : '';
+        if ($text === '') {
+            throw ReadOnlyStorageException::notSaved('the target of the mapping has no value');
+        }
+
+        switch ($type) {
+            case 'node':
+            case 'subtree':
+                if (!is_numeric($text) || (int) $text <= 0) {
+                    throw ReadOnlyStorageException::notSaved(sprintf('"%s" is not the ID of a location', $text));
+                }
+
+                return (string) (int) $text;
+
+            case 'path':
+            case 'path_prefix':
+            case 'path_info_prefix':
+                $path = '/' . ltrim($text, '/');
+                if ($path === '/home') {
+                    throw ReadOnlyStorageException::cannotStore('"home" is the name of the front page in the mappings of Exponential');
+                }
+
+                if ($type === 'path_info_prefix') {
+                    return $path;
+                }
+
+                if ($path === '/' && $type === 'path_prefix') {
+                    throw ReadOnlyStorageException::notSaved('this mapping does not apply to any page with the value "/"');
+                }
+
+                return $path === '/' ? 'home' : ltrim($path, '/');
+
+            case 'path_regex':
+                if (!$this->isExpression($text)) {
+                    throw ReadOnlyStorageException::notSaved(sprintf('"%s" is not a valid regular expression', $text));
+                }
+
+                return $text;
+        }
+
+        throw ReadOnlyStorageException::cannotStore(sprintf('targets of the "%s" type can be changed only in Exponential', $type));
+    }
+
+    /**
+     * Returns the value in the format of Exponential.
+     *
+     * @param mixed $value
+     *
+     * @throws \Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException If Exponential would read another value
+     */
+    public function denormalizeConditionValue(string $type, $value): string
+    {
+        switch ($type) {
+            case 'siteaccess':
+            case 'class':
+            case 'content_type':
+            case 'ibexa_content_type':
+                $values = array_values(array_map('strval', array_filter((array) $value, 'is_scalar')));
+                if (count($values) === 0) {
+                    throw ReadOnlyStorageException::notSaved('the condition of the mapping has no value');
+                }
+
+                return $this->encode($values);
+
+            case 'query_parameter':
+            case 'route_parameter':
+                $parameter = is_array($value) ? $value : [];
+                $name = trim((string) ($parameter['parameter_name'] ?? ''));
+                if ($name === '') {
+                    throw ReadOnlyStorageException::notSaved('the condition of the mapping has no parameter name');
+                }
+
+                return $this->encode(
+                    [
+                        'parameter_name' => $name,
+                        'parameter_values' => array_map(
+                            static fn ($parameterValue): string => trim((string) $parameterValue),
+                            array_values((array) ($parameter['parameter_values'] ?? [])),
+                        ),
+                    ],
+                );
+
+            case 'time':
+                $times = [
+                    'from' => $this->denormalizeTime(is_array($value) ? $value['from'] ?? null : null),
+                    'to' => $this->denormalizeTime(is_array($value) ? $value['to'] ?? null : null),
+                ];
+
+                if ($times === ['from' => null, 'to' => null]) {
+                    throw ReadOnlyStorageException::notSaved('the condition of the mapping has no time');
+                }
+
+                return $this->encode($times);
+        }
+
+        throw ReadOnlyStorageException::cannotStore(sprintf('conditions of the "%s" type can be changed only in Exponential', $type));
+    }
+
+    /**
+     * Exponential reads the time as a text, which can have the time zone in it.
+     *
+     * @param mixed $time
+     */
+    private function denormalizeTime($time): ?string
+    {
+        if (!is_array($time) || trim((string) ($time['datetime'] ?? '')) === '') {
+            return null;
+        }
+
+        $text = trim((string) $time['datetime']);
+        $timeZone = trim((string) ($time['timezone'] ?? ''));
+
+        try {
+            $dateTime = $timeZone !== '' ? new DateTimeImmutable($text, new DateTimeZone($timeZone)) : new DateTimeImmutable($text);
+        } catch (Exception $e) {
+            throw ReadOnlyStorageException::notSaved(sprintf('"%s" is not a time', $text));
+        }
+
+        return $dateTime->format('Y-m-d H:i:s') . ' ' . $dateTime->getTimezone()->getName();
+    }
+
+    /**
+     * @param array<int|string, mixed> $value
+     */
+    private function encode(array $value): string
+    {
+        return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
     private function normalizePath(string $path): string
     {
         $path = ltrim($path, '/');
@@ -128,9 +275,22 @@ final class RuleMatcher
      */
     private function matchesExpression(string $expression, string $path): bool
     {
+        return $this->evaluateExpression($expression, $path) === 1;
+    }
+
+    private function isExpression(string $expression): bool
+    {
+        return $this->evaluateExpression($expression, '') !== false;
+    }
+
+    /**
+     * @return int|false
+     */
+    private function evaluateExpression(string $expression, string $path)
+    {
         foreach (['#', '~', '%', '@', '!', ';', '`'] as $delimiter) {
             if (!str_contains($expression, $delimiter)) {
-                return @preg_match($delimiter . $expression . $delimiter, $path) === 1;
+                return @preg_match($delimiter . $expression . $delimiter, $path);
             }
         }
 

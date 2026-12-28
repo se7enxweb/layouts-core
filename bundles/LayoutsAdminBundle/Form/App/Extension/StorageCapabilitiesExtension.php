@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace Netgen\Bundle\LayoutsAdminBundle\Form\App\Extension;
 
-use Netgen\Layouts\API\Values\Block\Block;
-use Netgen\Layouts\Block\Form\ContentEditType;
-use Netgen\Layouts\Block\Form\DesignEditType;
-use Netgen\Layouts\Block\Form\FullEditType;
-use Netgen\Layouts\Collection\Form\CollectionEditType;
+use Netgen\Bundle\LayoutsAdminBundle\Form\Admin\Type\CopyRuleType;
+use Netgen\Layouts\API\Values\Collection\Query;
 use Netgen\Layouts\Collection\Form\QueryEditType;
+use Netgen\Layouts\Layout\Form\CopyType as LayoutCopyType;
+use Netgen\Layouts\Layout\Form\CreateType as LayoutCreateType;
 use Netgen\Layouts\Layout\Form\EditType as LayoutEditType;
 use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
 use Symfony\Component\Form\AbstractTypeExtension;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormInterface;
+use Symfony\Component\Form\FormView;
 
 use function array_keys;
 
@@ -29,10 +30,7 @@ final class StorageCapabilitiesExtension extends AbstractTypeExtension
      */
     private const FIELDS = [
         'description' => 'nglayouts:layout:edit_description',
-        'view_type' => 'nglayouts:block:edit_view_type',
-        'item_view_type' => 'nglayouts:block:edit_view_type',
-        'offset' => 'nglayouts:collection:edit',
-        'limit' => 'nglayouts:collection:edit',
+        'layout_description' => 'nglayouts:layout:edit_description',
     ];
 
     private StorageCapabilities $storageCapabilities;
@@ -47,20 +45,34 @@ final class StorageCapabilitiesExtension extends AbstractTypeExtension
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        $fields = self::FIELDS;
-
-        if (isset($options['query'])) {
-            $fields['parameters'] = 'nglayouts:collection:edit';
-        }
-
-        $block = $options['block'] ?? null;
-        if ($block instanceof Block && $block->getLocale() !== $block->getMainLocale()) {
-            $fields['parameters'] = 'nglayouts:block:translate';
-        }
-
-        foreach (array_keys($fields) as $field) {
-            if ($builder->has($field) && !$this->storageCapabilities->supports($fields[$field])) {
+        foreach (self::FIELDS as $field => $change) {
+            if ($builder->has($field) && !$this->storageCapabilities->supports($change)) {
                 $this->disable($builder->get($field));
+            }
+        }
+
+        $query = $options['query'] ?? null;
+        if ($query instanceof Query && $builder->has('parameters')) {
+            $queryType = $query->getQueryType()->getType();
+
+            $this->storageCapabilities->supportsQueryType($queryType) ?
+                $this->disableQueryParameters($builder->get('parameters'), $queryType) :
+                $this->disable($builder->get('parameters'));
+        }
+    }
+
+    /**
+     * Layout types which Exponential does not know are not offered.
+     */
+    public function finishView(FormView $view, FormInterface $form, array $options): void
+    {
+        if (!isset($view['layoutType'])) {
+            return;
+        }
+
+        foreach (array_keys($view['layoutType']->children) as $layoutType) {
+            if (!$this->storageCapabilities->supportsLayoutType((string) $layoutType)) {
+                unset($view['layoutType'][$layoutType]);
             }
         }
     }
@@ -74,12 +86,29 @@ final class StorageCapabilitiesExtension extends AbstractTypeExtension
     {
         return [
             LayoutEditType::class,
-            ContentEditType::class,
-            DesignEditType::class,
-            FullEditType::class,
-            CollectionEditType::class,
+            LayoutCreateType::class,
+            LayoutCopyType::class,
             QueryEditType::class,
+            CopyRuleType::class,
         ];
+    }
+
+    private function disableQueryParameters(FormBuilderInterface $builder, string $queryType): void
+    {
+        foreach ($builder->all() as $child) {
+            $isSupported = $this->storageCapabilities->supportsQueryParameter($queryType, $child->getName());
+
+            if ($child->has('_self')) {
+                // The parameters in a compound parameter have their own values
+                if (!$isSupported) {
+                    $this->disable($child->get('_self'));
+                }
+
+                $this->disableQueryParameters($child, $queryType);
+            } elseif (!$isSupported) {
+                $this->disable($child);
+            }
+        }
     }
 
     private function disable(FormBuilderInterface $builder): void

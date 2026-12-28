@@ -26,6 +26,7 @@ use Netgen\Layouts\Parameters\CompoundParameterDefinition;
 use Netgen\Layouts\Parameters\ParameterDefinition;
 use Netgen\Layouts\Parameters\ParameterType;
 use Netgen\Layouts\Parameters\ParameterType\ItemLink\RemoteIdConverter;
+use Netgen\Layouts\Persistence\Exponential\BlockSettings;
 use Netgen\Layouts\Persistence\Exponential\ChangeNotifier;
 use Netgen\Layouts\Persistence\Exponential\Definitions;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
@@ -36,12 +37,15 @@ use Netgen\Layouts\Persistence\Exponential\Handler\LayoutResolverHandler;
 use Netgen\Layouts\Persistence\Exponential\IdentifierMap;
 use Netgen\Layouts\Persistence\Exponential\LayoutLoader;
 use Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter;
+use Netgen\Layouts\Persistence\Exponential\LayoutVersions;
 use Netgen\Layouts\Persistence\Exponential\LayoutWriter;
 use Netgen\Layouts\Persistence\Exponential\LocaleMapper;
 use Netgen\Layouts\Persistence\Exponential\ParameterDenormalizer;
 use Netgen\Layouts\Persistence\Exponential\ParameterNormalizer;
 use Netgen\Layouts\Persistence\Exponential\ReferenceResolver;
+use Netgen\Layouts\Persistence\Exponential\RuleDraftStorage;
 use Netgen\Layouts\Persistence\Exponential\RuleMatcher;
+use Netgen\Layouts\Persistence\Exponential\RuleWriter;
 use Netgen\Layouts\Persistence\Handler\BlockHandlerInterface;
 use Netgen\Layouts\Persistence\Handler\CollectionHandlerInterface;
 use Netgen\Layouts\Persistence\Handler\LayoutHandlerInterface;
@@ -87,6 +91,10 @@ trait TestCaseTrait
 
     private LayoutWriter $layoutWriter;
 
+    private LayoutVersions $layoutVersions;
+
+    private BlockSettings $blockSettings;
+
     private Container $registries;
 
     private function createExponentialDatabase(): void
@@ -112,7 +120,18 @@ trait TestCaseTrait
         );
         $this->parameterNormalizer = new ParameterNormalizer($this->referenceResolver);
         $this->changeNotifier = new ChangeNotifier($this->databaseConnection, $this->gateway);
-        $this->layoutWriter = new LayoutWriter($this->databaseConnection, $this->gateway, $this->changeNotifier);
+        $this->layoutVersions = new LayoutVersions($this->databaseConnection, $this->gateway);
+        $this->layoutWriter = new LayoutWriter($this->databaseConnection, $this->gateway, $this->changeNotifier, $this->layoutVersions);
+        $this->blockSettings = new BlockSettings($this->gateway);
+    }
+
+    /**
+     * Updates the tables to the version of the extension which has settings of blocks and old versions of layouts.
+     */
+    private function addExponentialSettings(): void
+    {
+        $this->executeStatements(__DIR__ . '/../../../_fixtures/exponential/schema', 'settings');
+        $this->gateway->reset();
     }
 
     /**
@@ -124,6 +143,7 @@ trait TestCaseTrait
             $this->databaseConnection->executeStatement('DROP TABLE IF EXISTS ' . $tableName);
         }
 
+        $this->databaseConnection->executeStatement('DROP TABLE IF EXISTS explayouts_layout_version');
         $this->closeDatabase();
     }
 
@@ -157,7 +177,7 @@ trait TestCaseTrait
 
     private function createLayoutHandler(): LayoutHandlerInterface
     {
-        return new LayoutHandler($this->gateway, $this->layoutLoader, $this->identifierMap, $this->layoutWriter);
+        return new LayoutHandler($this->gateway, $this->layoutLoader, $this->identifierMap, $this->layoutWriter, $this->localeMapper);
     }
 
     private function createBlockHandler(): BlockHandlerInterface
@@ -172,6 +192,7 @@ trait TestCaseTrait
             $this->localeMapper,
             $this->layoutWriter,
             new ParameterDenormalizer($this->parameterNormalizer),
+            $this->blockSettings,
         );
     }
 
@@ -184,12 +205,22 @@ trait TestCaseTrait
             $this->definitions,
             $this->parameterNormalizer,
             $this->referenceResolver,
+            $this->layoutWriter,
+            $this->blockSettings,
         );
     }
 
     private function createLayoutResolverHandler(): LayoutResolverHandlerInterface
     {
-        return new LayoutResolverHandler($this->gateway, $this->identifierMap, new RuleMatcher());
+        $draftStorage = new RuleDraftStorage($this->databaseConnection, $this->gateway);
+
+        return new LayoutResolverHandler(
+            $this->gateway,
+            $this->identifierMap,
+            new RuleMatcher(),
+            new RuleWriter($this->databaseConnection, $this->gateway, $draftStorage, $this->changeNotifier),
+            $draftStorage,
+        );
     }
 
     /**
@@ -213,9 +244,14 @@ trait TestCaseTrait
                                 'tag' => [new ParameterType\ChoiceType(), ['multiple' => false, 'options' => ['H1' => 'h1', 'H2' => 'h2', 'H3' => 'h3']], 'h1'],
                                 'use_link' => [
                                     new ParameterType\Compound\BooleanType(),
-                                    [],
+                                    ['translatable' => true],
                                     false,
-                                    ['link' => new ParameterType\LinkType(new ValueTypeRegistry([]), new RemoteIdConverter($this->createMock(CmsItemLoaderInterface::class)))],
+                                    [
+                                        'link' => [
+                                            new ParameterType\LinkType(new ValueTypeRegistry([]), new RemoteIdConverter($this->createMock(CmsItemLoaderInterface::class))),
+                                            ['translatable' => true],
+                                        ],
+                                    ],
                                 ],
                             ] + $common,
                             ['title' => ['standard'], 'section_centered' => ['standard']],
@@ -253,9 +289,11 @@ trait TestCaseTrait
                             ['content' => new ParameterType\IntegerType(), 'content_type_identifier' => new ParameterType\IdentifierType()],
                             [],
                         ),
+                        'project_block' => $this->createBlockDefinition('project_block', [], ['default' => ['standard']]),
                         'two_columns' => ContainerDefinition::fromArray(
                             [
                                 'identifier' => 'two_columns',
+                                'isTranslatable' => false,
                                 'handler' => new ContainerDefinitionHandler([], ['left', 'right']),
                                 'configProvider' => $this->createConfigProvider('two_columns', ['two_columns_50_50' => ['standard'], 'two_columns_33_66' => ['standard']]),
                             ],
@@ -280,6 +318,30 @@ trait TestCaseTrait
                                         'sort_direction' => new ParameterType\TextLineType(),
                                         'query_type' => new ParameterType\TextLineType(),
                                         'content_types' => [new ParameterType\ChoiceType(), ['multiple' => true, 'options' => []], null],
+                                    ],
+                                ),
+                            ],
+                        ),
+                        'content_by_topic' => QueryType::fromArray(
+                            [
+                                'type' => 'content_by_topic',
+                                'isEnabled' => true,
+                                'parameterDefinitions' => $this->createParameterDefinitions(
+                                    [
+                                        'use_topic_from_current_content' => [
+                                            new ParameterType\Compound\BooleanType(),
+                                            ['reverse' => true],
+                                            true,
+                                            ['topic_content_id' => new ParameterType\IntegerType()],
+                                        ],
+                                        'use_current_location' => [
+                                            new ParameterType\Compound\BooleanType(),
+                                            ['reverse' => true],
+                                            false,
+                                            ['parent_location_id' => new ParameterType\IntegerType()],
+                                        ],
+                                        'sort_type' => [new ParameterType\TextLineType(), [], 'date_published'],
+                                        'query_type' => [new ParameterType\TextLineType(), [], 'list'],
                                     ],
                                 ),
                             ],
@@ -312,6 +374,7 @@ trait TestCaseTrait
         return BlockDefinition::fromArray(
             [
                 'identifier' => $identifier,
+                'isTranslatable' => true,
                 'handler' => new BlockDefinitionHandler(),
                 'parameterDefinitions' => $this->createParameterDefinitions($parameters),
                 'configProvider' => $this->createConfigProvider($identifier, $viewTypes),

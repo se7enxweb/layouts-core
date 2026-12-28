@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Netgen\Layouts\Tests\Persistence\Exponential\Handler;
 
 use Netgen\Layouts\Exception\NotFoundException;
+use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 use Netgen\Layouts\Persistence\Exponential\Handler\LayoutResolverHandler;
 use Netgen\Layouts\Persistence\Exponential\IdentifierMap;
 use Netgen\Layouts\Persistence\Exponential\RuleMatcher;
@@ -18,7 +19,6 @@ use PHPUnit\Framework\TestCase;
 use Ramsey\Uuid\Uuid;
 
 use function array_map;
-use function array_unique;
 
 /**
  * @covers \Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException
@@ -79,9 +79,9 @@ final class LayoutResolverHandlerTest extends TestCase
         self::assertSame([3, 2, 1, 7, 6, 5, 8], $this->getIds($rules));
         self::assertSame(7, $this->handler->getRuleCountFromGroup($this->rootGroup));
 
-        // Two rules have the same priority, which the platform does not know, so all of them are numbered
+        // Two rules have the same priority, which the platform does not know, so the first of them gets a higher one
         $priorities = array_map(static fn (Rule $rule): int => $rule->priority, $rules);
-        self::assertSame([7, 6, 5, 4, 3, 2, 1], array_unique($priorities));
+        self::assertSame([90, 51, 50, 30, 20, 10, 5], $priorities);
 
         self::assertSame([8, 5], $this->getIds($this->handler->loadRulesFromGroup($this->rootGroup, 0, 2, true)));
     }
@@ -196,9 +196,22 @@ final class LayoutResolverHandlerTest extends TestCase
         self::assertSame([], $handler->matchRules($this->rootGroup, 'ibexa_location', 152));
     }
 
-    public function testWritesAreRefused(): void
+    public function testWritesAreRefusedWithoutTheWriter(): void
     {
-        self::assertGreaterThan(20, $this->assertAllWritesAreRefused($this->handler));
+        $handler = new LayoutResolverHandler($this->gateway, $this->identifierMap, new RuleMatcher());
+
+        $this->expectException(ReadOnlyStorageException::class);
+        $handler->deleteRule(1);
+    }
+
+    public function testGroupsAreRefused(): void
+    {
+        $supportedMethods = [
+            'createRule', 'updateRule', 'updateRuleMetadata', 'copyRule', 'createRuleStatus', 'publishRule', 'deleteRule',
+            'addTarget', 'updateTarget', 'deleteTarget', 'addRuleCondition', 'updateCondition', 'deleteCondition',
+        ];
+
+        self::assertGreaterThan(7, $this->assertAllWritesAreRefused($this->handler, $supportedMethods));
     }
 
     /**

@@ -10,13 +10,7 @@
         <div class="dropdown">
             <button class="dropdown-toggle" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="true"><i class="material-icons">more_horiz</i></button>
             <ul class="dropdown-menu dropdown-menu-right">
-                {% if nglayouts_admin.supports('nglayouts:block:delete') %}
-                    <li class="js-destroy"><a title="{{ 'layout.block.delete'|trans }}">{{ 'layout.block.delete'|trans }}</a></li>
-                {% endif %}
-
-                {% if nglayouts_admin.storageLimited %}
-                    <li class="storage-notice">{{ 'storage.limited.block_menu'|trans }}</li>
-                {% endif %}
+                <li class="js-destroy"><a title="{{ 'layout.block.delete'|trans }}">{{ 'layout.block.delete'|trans }}</a></li>
             </ul>
         </div>
     </div>

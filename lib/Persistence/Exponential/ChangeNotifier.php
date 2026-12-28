@@ -65,13 +65,26 @@ final class ChangeNotifier
         return !$this->gateway->hasPendingAction(self::ACTION_ONCE, time() - self::JOB_TIMEOUT);
     }
 
+    /**
+     * Tells that other pages can have another layout now.
+     */
+    public function rulesChanged(): void
+    {
+        if (!$this->isRead()) {
+            return;
+        }
+
+        $this->insertChange();
+        $this->changed = true;
+    }
+
     public function layoutPublished(string $identifier): void
     {
         if (!$this->isRead()) {
             return;
         }
 
-        $this->connection->insert('ezpending_actions', ['action' => self::ACTION_CHANGE, 'created' => time(), 'param' => '']);
+        $this->insertChange();
         $this->connection->insert(
             'ezpending_actions',
             [
@@ -93,5 +106,10 @@ final class ChangeNotifier
         $this->changed = false;
 
         return $changed;
+    }
+
+    private function insertChange(): void
+    {
+        $this->connection->insert('ezpending_actions', ['action' => self::ACTION_CHANGE, 'created' => time(), 'param' => '']);
     }
 }
