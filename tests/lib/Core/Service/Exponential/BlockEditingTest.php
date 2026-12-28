@@ -277,9 +277,10 @@ final class BlockEditingTest extends CoreTestCase
         $this->publish();
         self::assertSame(['title', 'title', 'standard'], $this->getView('Block 201'));
 
-        // This block is always shown as a list in Exponential
+        // The definition of this block is only another name for a view type of the list
         $this->draft = $this->layoutService->createDraft($this->layoutService->loadLayout($this->draft->getId()));
-        $this->assertRefused(fn () => $this->updateBlock('Block 212', 'grid', 'standard'), 'cannot have the view type "grid"');
+        $this->updateBlock('Block 212', 'grid', 'standard');
+        self::assertSame(['list', 'grid', 'standard'], $this->getView('Block 212'));
     }
 
     public function testTranslateBlock(): void
