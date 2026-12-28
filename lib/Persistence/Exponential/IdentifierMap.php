@@ -39,7 +39,8 @@ final class IdentifierMap
         'sushi_bar' => ['gallery', 'sushi_bar'],
         'list_zigzag' => ['list', 'list_zigzag'],
         'list_accordion' => ['list', 'list_accordion'],
-        'product_highlight' => ['list', 'list'],
+        // A list in an application which does not have the view type
+        'product_highlight' => ['list', 'product_highlight'],
         'exp_content_field' => ['ibexa_content_field', null],
     ];
 
