@@ -41,6 +41,7 @@ final class LayoutVersionsTest extends ExponentialApiTestCase
         $content = $this->request(Request::METHOD_GET, self::VERSIONS_URL);
         self::assertSame(2, preg_match_all('#/versions/\d/restore"#', $content));
         self::assertStringContainsString('Header / Footer', $content);
+        self::assertStringContainsString('/nglayouts/admin/shared_layouts/list" class="nl-btn"', $content);
 
         $content = $this->request(Request::METHOD_GET, self::VERSIONS_URL . '/1');
         self::assertStringContainsString('zone-layout-layout2', $content);

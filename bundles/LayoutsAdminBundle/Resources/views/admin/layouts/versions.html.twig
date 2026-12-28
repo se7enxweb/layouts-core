@@ -19,7 +19,7 @@
             <h2 class="layouts-title">{{ 'layouts.layout.versions.title'|trans }}: {{ layout.name }}</h2>
 
             <div class="layouts-controls">
-                <a href="{{ path(layout.shared ? 'nglayouts_admin_shared_layouts_index' : 'nglayouts_admin_layouts_index') }}" class="nl-btn">{{ 'layouts.layout.versions.back'|trans }}</a>
+                <a href="{{ path(layout.isShared ? 'nglayouts_admin_shared_layouts_index' : 'nglayouts_admin_layouts_index') }}" class="nl-btn">{{ 'layouts.layout.versions.back'|trans }}</a>
             </div>
         </div>
 
