@@ -331,6 +331,27 @@ final class LayoutEditingTest extends CoreTestCase
         $this->assertRefused(fn () => $this->layoutService->publishLayout($draft), 'mapping 3 is waiting', $this->loadAllRows());
     }
 
+    public function testExponentialActivatesTheMappingWhichWaitsForTheLayout(): void
+    {
+        $this->databaseConnection->insert('ezsite_data', ['name' => 'explayouts_server_sync', 'value' => '1']);
+
+        $this->layoutService->publishLayout(
+            $this->layoutService->createDraft($this->layoutService->loadLayout(Uuid::fromString(UuidFactory::createForLayout('home')))),
+        );
+
+        self::assertSame(
+            [['explayouts_change', ''], ['explayouts_once', '{"identifier":"home"}']],
+            $this->databaseConnection->executeQuery('SELECT action, param FROM ezpending_actions ORDER BY id ASC')->fetchAllNumeric(),
+        );
+
+        // The mapping is left to Exponential, which did not do it for too long here
+        self::assertSame('0', $this->loadAllRows()['explayouts_rule'][3]['enabled']);
+        $this->databaseConnection->executeStatement('UPDATE ezpending_actions SET created = created - 1000');
+
+        $draft = $this->layoutService->createDraft($this->layoutService->loadLayout(Uuid::fromString(UuidFactory::createForLayout('home'))));
+        $this->assertRefused(fn () => $this->layoutService->publishLayout($draft), 'did not react', $this->loadAllRows());
+    }
+
     public function testDiscardIsRefusedWhenLayoutWasNeverPublished(): void
     {
         $draft = $this->layoutService->loadLayoutDraft(Uuid::fromString(self::UNFINISHED_UUID));

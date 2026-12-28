@@ -132,6 +132,13 @@ services:
         arguments:
             - "@database_connection"
             - "@netgen_layouts.persistence.exponential.gateway"
+            - "@netgen_layouts.persistence.exponential.change_notifier"
+
+    netgen_layouts.persistence.exponential.change_notifier:
+        class: Netgen\Layouts\Persistence\Exponential\ChangeNotifier
+        arguments:
+            - "@database_connection"
+            - "@netgen_layouts.persistence.exponential.gateway"
 
     netgen_layouts.persistence.exponential.parameter_denormalizer:
         class: Netgen\Layouts\Persistence\Exponential\ParameterDenormalizer

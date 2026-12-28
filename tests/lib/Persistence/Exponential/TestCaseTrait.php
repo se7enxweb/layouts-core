@@ -26,6 +26,7 @@ use Netgen\Layouts\Parameters\CompoundParameterDefinition;
 use Netgen\Layouts\Parameters\ParameterDefinition;
 use Netgen\Layouts\Parameters\ParameterType;
 use Netgen\Layouts\Parameters\ParameterType\ItemLink\RemoteIdConverter;
+use Netgen\Layouts\Persistence\Exponential\ChangeNotifier;
 use Netgen\Layouts\Persistence\Exponential\Definitions;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\Handler\BlockHandler;
@@ -82,6 +83,8 @@ trait TestCaseTrait
 
     private ParameterNormalizer $parameterNormalizer;
 
+    private ChangeNotifier $changeNotifier;
+
     private LayoutWriter $layoutWriter;
 
     private Container $registries;
@@ -108,7 +111,8 @@ trait TestCaseTrait
             776,
         );
         $this->parameterNormalizer = new ParameterNormalizer($this->referenceResolver);
-        $this->layoutWriter = new LayoutWriter($this->databaseConnection, $this->gateway);
+        $this->changeNotifier = new ChangeNotifier($this->databaseConnection, $this->gateway);
+        $this->layoutWriter = new LayoutWriter($this->databaseConnection, $this->gateway, $this->changeNotifier);
     }
 
     /**

@@ -71,6 +71,16 @@ services:
         tags:
             - { name: kernel.event_subscriber }
 
+    netgen_layouts.event_listener.exponential_change:
+        class: Netgen\Bundle\LayoutsBundle\EventListener\ExponentialChangeListener
+        arguments:
+            - "@netgen_layouts.persistence.exponential.change_notifier"
+            - "%netgen_layouts.exponential_change_check_urls%"
+            - "@?http_client"
+            - "@?logger"
+        tags:
+            - { name: kernel.event_subscriber }
+
     netgen_layouts.event_listener.context:
         class: Netgen\Bundle\LayoutsBundle\EventListener\ContextListener
         arguments:
