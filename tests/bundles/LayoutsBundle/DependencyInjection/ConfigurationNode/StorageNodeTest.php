@@ -12,6 +12,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\Config\Definition\Processor;
 
 #[CoversClass(Configuration::class)]
 #[CoversClass(StorageNode::class)]
@@ -44,7 +46,10 @@ final class StorageNodeTest extends TestCase
 
     public function testUnknownStorageIsRefused(): void
     {
-        $this->assertConfigurationIsInvalid([['storage' => 'unknown']], '/netgen_layouts.storage/', true);
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageMatches('/netgen_layouts.storage/');
+
+        new Processor()->processConfiguration($this->getConfiguration(), [['storage' => 'unknown']]);
     }
 
     protected function getConfiguration(): ConfigurationInterface
