@@ -33,6 +33,8 @@ final class StorageCapabilitiesTest extends TestCase
         self::assertFalse($capabilities->isLimited());
         self::assertTrue($capabilities->supports('nglayouts:block:add'));
         self::assertTrue($capabilities->supports('nglayouts:mapping:edit'));
+        self::assertTrue($capabilities->supports('nglayouts:layout:edit_description'));
+        self::assertFalse($capabilities->supports('nglayouts:layout:versions'));
         self::assertTrue($capabilities->supportsQueryType('ibexa_content_tags'));
         self::assertTrue($capabilities->supportsItemType('ibexa_content'));
     }
@@ -55,6 +57,9 @@ final class StorageCapabilitiesTest extends TestCase
             ['nglayouts:layout:clear_cache', true],
             ['nglayouts:block:edit', true],
             ['nglayouts:layout:add', true],
+            ['nglayouts:layout:edit_description', false],
+            ['nglayouts:layout:versions', false],
+            ['nglayouts:collection:item_view_type', false],
             ['nglayouts:layout:delete', false],
             ['nglayouts:block:add', true],
             ['nglayouts:block:delete', true],

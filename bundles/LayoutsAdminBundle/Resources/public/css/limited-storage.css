@@ -1,7 +1,7 @@
 /* The layout editor when the layouts are stored by Exponential: what is not available looks like it */
 
-/* Items and slots of lists do not have a view type of their own there */
-.ngc .collection-item .override-item-view-type,
+/* Slots of lists do not have a view type of their own there, and items only with a newer version of the extension */
+.ngc .collection-items:not([data-item-view-types]) .collection-item .override-item-view-type,
 .ngc .collection-item .override-slot-view-type {
   display: none;
 }

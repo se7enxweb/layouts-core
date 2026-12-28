@@ -9,6 +9,7 @@ use Netgen\Layouts\Block\ContainerDefinitionInterface;
 use Netgen\Layouts\Exception\BadStateException;
 use Netgen\Layouts\Exception\NotFoundException;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
+use Netgen\Layouts\Persistence\Exponential\BlockSettings;
 use Netgen\Layouts\Persistence\Exponential\Definitions;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\IdentifierMap;
@@ -77,6 +78,8 @@ final class BlockHandler implements BlockHandlerInterface
 
     private ParameterDenormalizer $parameterDenormalizer;
 
+    private BlockSettings $blockSettings;
+
     public function __construct(
         Gateway $gateway,
         LayoutLoader $layoutLoader,
@@ -86,7 +89,8 @@ final class BlockHandler implements BlockHandlerInterface
         ReferenceResolver $referenceResolver,
         LocaleMapper $localeMapper,
         ?LayoutWriter $layoutWriter = null,
-        ?ParameterDenormalizer $parameterDenormalizer = null
+        ?ParameterDenormalizer $parameterDenormalizer = null,
+        ?BlockSettings $blockSettings = null
     ) {
         $this->gateway = $gateway;
         $this->layoutLoader = $layoutLoader;
@@ -97,6 +101,7 @@ final class BlockHandler implements BlockHandlerInterface
         $this->localeMapper = $localeMapper;
         $this->layoutWriter = $layoutWriter;
         $this->parameterDenormalizer = $parameterDenormalizer ?? new ParameterDenormalizer($parameterNormalizer);
+        $this->blockSettings = $blockSettings ?? new BlockSettings($gateway);
     }
 
     public function loadBlock($blockId, int $status): Block
@@ -164,11 +169,13 @@ final class BlockHandler implements BlockHandlerInterface
             throw ReadOnlyStorageException::cannotStore(sprintf('the block definition "%s" does not exist here', $blockCreateStruct->definitionIdentifier));
         }
 
-        if (!$blockCreateStruct->alwaysAvailable) {
-            throw ReadOnlyStorageException::cannotStore('blocks do not have a setting for availability of translations there');
-        }
+        if (!$this->gateway->hasBlockSettings()) {
+            if (!$blockCreateStruct->alwaysAvailable) {
+                throw ReadOnlyStorageException::cannotStore('blocks do not have a setting for availability of translations there');
+            }
 
-        $this->refuseConfig($definition, $blockCreateStruct->config);
+            $this->refuseConfig($definition, $blockCreateStruct->config);
+        }
 
         $identifier = $this->identifierMap->getExponentialBlockDefinition($blockCreateStruct->definitionIdentifier);
 
@@ -193,6 +200,13 @@ final class BlockHandler implements BlockHandlerInterface
                 $blockId = $this->getLayoutWriter()->createBlock($values, $parameters);
 
                 $this->putInOrder($targetBlock, $placeholder, $blockId, $blockCreateStruct->position);
+
+                if ($this->gateway->hasBlockSettings()) {
+                    $this->updateBlock(
+                        $this->loadBlock($blockId, $targetBlock->status),
+                        BlockUpdateStruct::fromArray(['config' => $blockCreateStruct->config, 'alwaysAvailable' => $blockCreateStruct->alwaysAvailable]),
+                    );
+                }
             },
         );
 
@@ -215,16 +229,21 @@ final class BlockHandler implements BlockHandlerInterface
         $storedBlock = $this->loadBlock($block->id, $block->status);
 
         if (
-            ($blockUpdateStruct->alwaysAvailable ?? $storedBlock->alwaysAvailable) !== $storedBlock->alwaysAvailable
-            || ($blockUpdateStruct->isTranslatable ?? $storedBlock->isTranslatable) !== $storedBlock->isTranslatable
+            !BlockSettings::isSupported($row)
+            && (
+                ($blockUpdateStruct->alwaysAvailable ?? $storedBlock->alwaysAvailable) !== $storedBlock->alwaysAvailable
+                || ($blockUpdateStruct->isTranslatable ?? $storedBlock->isTranslatable) !== $storedBlock->isTranslatable
+            )
         ) {
             throw ReadOnlyStorageException::cannotStore('blocks do not have a setting for availability of translations there');
         }
 
-        $this->refuseConfig(
-            $this->definitions->getBlockDefinition($storedBlock->definitionIdentifier),
-            $blockUpdateStruct->config ?? [],
-        );
+        if (!BlockSettings::isSupported($row)) {
+            $this->refuseConfig(
+                $this->definitions->getBlockDefinition($storedBlock->definitionIdentifier),
+                $blockUpdateStruct->config ?? [],
+            );
+        }
 
         $values = [];
 
@@ -246,6 +265,10 @@ final class BlockHandler implements BlockHandlerInterface
 
         if (count($values) > 0) {
             $this->getLayoutWriter()->updateBlock($row, $values);
+        }
+
+        if (BlockSettings::isSupported($row)) {
+            $this->updateSettings($row, $storedBlock, $blockUpdateStruct);
         }
 
         return $this->loadBlock($block->id, $block->status);
@@ -688,9 +711,14 @@ final class BlockHandler implements BlockHandlerInterface
         $definition = $this->definitions->getBlockDefinition($identifier);
         $mainLocale = $parentBlock->mainLocale;
 
-        $blockParameters = [$mainLocale => $this->normalizeParameters($row, $definition, $parameters)];
+        $settings = $this->blockSettings->getBlockSettings($row, $parameters);
+        unset($parameters[BlockSettings::PARAMETER]);
 
-        foreach ($translations as $languageCode => $translatedParameters) {
+        $blockParameters = [$mainLocale => $this->normalizeParameters($row, $definition, $parameters)];
+        $translatedLocales = array_map([$this->localeMapper, 'getLocale'], array_map('strval', array_keys($translations)));
+
+        // A block which is not translatable is shown in the main language everywhere
+        foreach ($settings['translatable'] ? $translations : [] as $languageCode => $translatedParameters) {
             $locale = $this->localeMapper->getLocale($languageCode);
             if ($locale === $mainLocale) {
                 continue;
@@ -713,11 +741,21 @@ final class BlockHandler implements BlockHandlerInterface
         $availableLocales = array_map('strval', array_keys($blockParameters));
 
         $uuid = mb_strtolower((string) ($row['uuid'] ?? ''));
+        $uuid = Uuid::isValid($uuid) ? $uuid : UuidFactory::create(UuidFactory::TYPE_BLOCK, $blockId);
+
+        // It does not matter if a block which is not translatable is translated
+        $alwaysAvailable = $settings['always_available'] || !$settings['translatable'];
+
+        $this->blockSettings->remember(
+            $uuid,
+            $parentBlock->status,
+            ['config' => $settings['config'], 'locales' => $alwaysAvailable ? null : [$mainLocale, ...$translatedLocales]],
+        );
 
         return Block::fromArray(
             [
                 'id' => $blockId,
-                'uuid' => Uuid::isValid($uuid) ? $uuid : UuidFactory::create(UuidFactory::TYPE_BLOCK, $blockId),
+                'uuid' => $uuid,
                 'layoutId' => $parentBlock->layoutId,
                 'layoutUuid' => $parentBlock->layoutUuid,
                 'depth' => $parentBlock->depth + 1,
@@ -730,11 +768,11 @@ final class BlockHandler implements BlockHandlerInterface
                 'viewType' => $viewType,
                 'itemViewType' => $itemViewType,
                 'name' => (string) $row['name'],
-                'isTranslatable' => count($availableLocales) > 1,
+                'isTranslatable' => $settings['translatable'] && count($availableLocales) > 1,
                 'mainLocale' => $mainLocale,
-                'alwaysAvailable' => true,
+                'alwaysAvailable' => $alwaysAvailable,
                 'status' => $parentBlock->status,
-                'config' => [],
+                'config' => $settings['config'],
                 'parameters' => $blockParameters,
                 'availableLocales' => $availableLocales,
             ],
@@ -756,6 +794,59 @@ final class BlockHandler implements BlockHandlerInterface
         }
 
         return $definition !== null ? $this->parameterNormalizer->normalize($definition, $parameters) : $parameters;
+    }
+
+    /**
+     * Stores the configuration and the availability of the block, if they are changed.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function updateSettings(array $row, Block $storedBlock, BlockUpdateStruct $blockUpdateStruct): void
+    {
+        $parameters = $this->gateway->loadBlockParameters([$storedBlock->id])[$storedBlock->id] ?? [];
+        $storedSettings = $this->blockSettings->getBlockSettings($row, $parameters);
+        $settings = $storedSettings;
+
+        $definition = $this->definitions->getBlockDefinition($storedBlock->definitionIdentifier);
+        $configDefinitions = $definition !== null ? $definition->getConfigDefinitions() : [];
+
+        foreach ($blockUpdateStruct->config ?? [] as $configKey => $values) {
+            $storedValues = is_array($settings['config'][$configKey] ?? null) ? $settings['config'][$configKey] : [];
+            $defaultValues = isset($configDefinitions[$configKey]) ? $this->parameterNormalizer->normalize($configDefinitions[$configKey], []) : [];
+
+            // The platform sends all values, only those which differ from what is read without them are of interest
+            foreach ($values as $name => $value) {
+                if (!$this->parameterDenormalizer->isSame($value, $storedValues[$name] ?? $defaultValues[$name] ?? null)) {
+                    $settings['config'][$configKey] = $values + $storedValues;
+
+                    break;
+                }
+            }
+        }
+
+        $alwaysAvailable = $blockUpdateStruct->alwaysAvailable ?? $storedBlock->alwaysAvailable;
+        if ($alwaysAvailable !== $storedBlock->alwaysAvailable) {
+            $settings['always_available'] = $alwaysAvailable;
+        }
+
+        $isTranslatable = $blockUpdateStruct->isTranslatable ?? $storedBlock->isTranslatable;
+        if ($isTranslatable !== $storedBlock->isTranslatable) {
+            $settings['translatable'] = $isTranslatable;
+        }
+
+        if ($settings === $storedSettings) {
+            return;
+        }
+
+        $itemRows = $this->gateway->loadBlockItems($storedBlock->id);
+        $itemSettings = $this->blockSettings->getItemSettings($itemRows, $parameters);
+
+        $this->getLayoutWriter()->updateBlockSettings(
+            $row,
+            $this->blockSettings->getBlockColumns($settings),
+            $this->blockSettings->getMissingItemColumns($itemRows, $itemSettings),
+            $this->blockSettings->createCopy($settings, $itemRows, $itemSettings),
+        );
     }
 
     /**
@@ -897,6 +988,10 @@ final class BlockHandler implements BlockHandlerInterface
         $languageCode = $this->localeMapper->getLanguageCode($locale);
         if ($languageCode === null || !$this->gateway->hasBlockTranslations()) {
             throw ReadOnlyStorageException::cannotStore(sprintf('blocks cannot be translated to "%s" there', $locale));
+        }
+
+        if (!$storedBlock->isTranslatable) {
+            throw ReadOnlyStorageException::cannotStore('the block is set to show the main language everywhere there');
         }
 
         foreach (array_keys($changedValues) as $name) {

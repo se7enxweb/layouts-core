@@ -8,9 +8,11 @@ use Closure;
 use Netgen\Layouts\Exception\BadStateException;
 use Netgen\Layouts\Exception\NotFoundException;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
+use Netgen\Layouts\Persistence\Exponential\BlockSettings;
 use Netgen\Layouts\Persistence\Exponential\Definitions;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\IdentifierMap;
+use Netgen\Layouts\Persistence\Exponential\LayoutLoader;
 use Netgen\Layouts\Persistence\Exponential\LayoutWriter;
 use Netgen\Layouts\Persistence\Exponential\ParameterNormalizer;
 use Netgen\Layouts\Persistence\Exponential\ReferenceResolver;
@@ -122,6 +124,8 @@ final class CollectionHandler implements CollectionHandlerInterface
 
     private ?LayoutWriter $layoutWriter;
 
+    private BlockSettings $blockSettings;
+
     public function __construct(
         Gateway $gateway,
         BlockHandlerInterface $blockHandler,
@@ -129,7 +133,8 @@ final class CollectionHandler implements CollectionHandlerInterface
         Definitions $definitions,
         ParameterNormalizer $parameterNormalizer,
         ReferenceResolver $referenceResolver,
-        ?LayoutWriter $layoutWriter = null
+        ?LayoutWriter $layoutWriter = null,
+        ?BlockSettings $blockSettings = null
     ) {
         $this->gateway = $gateway;
         $this->blockHandler = $blockHandler;
@@ -138,6 +143,7 @@ final class CollectionHandler implements CollectionHandlerInterface
         $this->parameterNormalizer = $parameterNormalizer;
         $this->referenceResolver = $referenceResolver;
         $this->layoutWriter = $layoutWriter;
+        $this->blockSettings = $blockSettings ?? new BlockSettings($gateway);
     }
 
     public function loadCollection($collectionId, int $status): Collection
@@ -237,25 +243,35 @@ final class CollectionHandler implements CollectionHandlerInterface
             return [];
         }
 
+        $itemRows = $this->gateway->loadCollectionItems($collection->id);
+        $itemSettings = $this->blockSettings->getItemSettings(
+            $itemRows,
+            $this->gateway->loadBlockParameters([$collection->blockId])[$collection->blockId] ?? [],
+        );
+
         $items = [];
-        foreach ($this->gateway->loadCollectionItems($collection->id) as $row) {
+        foreach ($itemRows as $row) {
             if (!$this->isItemRow($row)) {
                 continue;
             }
 
+            $uuid = UuidFactory::create(UuidFactory::TYPE_ITEM, (int) $row['id']);
+            $settings = $itemSettings[(int) $row['id']];
+            $this->blockSettings->remember($uuid, $collection->status, $settings);
+
             $items[] = Item::fromArray(
                 [
                     'id' => (int) $row['id'],
-                    'uuid' => UuidFactory::create(UuidFactory::TYPE_ITEM, (int) $row['id']),
+                    'uuid' => $uuid,
                     'collectionId' => $collection->id,
                     'collectionUuid' => $collection->uuid,
                     // Items of a query stay at their position between the results of the query
                     'position' => $source['query_type'] !== null ? (int) $row['position'] : count($items),
                     'value' => (int) $row['value_id'],
                     'valueType' => self::ITEM_VALUE_TYPE,
-                    'viewType' => null,
+                    'viewType' => $this->getItemViewType($collection->blockId, (int) LayoutLoader::getExponentialStatus($collection->status), $settings['view_type']),
                     'status' => $collection->status,
-                    'config' => [],
+                    'config' => $settings['config'],
                 ],
             );
         }
@@ -438,7 +454,9 @@ final class CollectionHandler implements CollectionHandlerInterface
             throw ReadOnlyStorageException::cannotStore(sprintf('items of the "%s" type cannot be picked there', $itemCreateStruct->valueType));
         }
 
-        $this->refuseItemSettings($itemCreateStruct->viewType, $itemCreateStruct->config);
+        if (!$this->gateway->hasBlockSettings()) {
+            $this->refuseItemSettings($itemCreateStruct->viewType, $itemCreateStruct->config);
+        }
 
         $itemId = 0;
         $this->change(
@@ -458,6 +476,13 @@ final class CollectionHandler implements CollectionHandlerInterface
                             'the parameters of the block set which content it shows',
                     );
                 }
+
+                if ((string) $itemCreateStruct->viewType !== '' || count($itemCreateStruct->config) > 0) {
+                    $this->updateItem(
+                        $this->loadItem($itemId, $collection->status),
+                        ItemUpdateStruct::fromArray(['viewType' => $itemCreateStruct->viewType, 'config' => $itemCreateStruct->config]),
+                    );
+                }
             },
         );
 
@@ -466,7 +491,37 @@ final class CollectionHandler implements CollectionHandlerInterface
 
     public function updateItem(Item $item, ItemUpdateStruct $itemUpdateStruct): Item
     {
-        $this->refuseItemSettings($itemUpdateStruct->viewType, $itemUpdateStruct->config ?? []);
+        $blockRow = $this->loadWritableRow($this->loadCollection($item->collectionId, $item->status));
+        if (!BlockSettings::isSupported($blockRow)) {
+            $this->refuseItemSettings($itemUpdateStruct->viewType, $itemUpdateStruct->config ?? []);
+
+            return $this->loadItem($item->id, $item->status);
+        }
+
+        $this->getLayoutWriter()->changeBlocks(
+            (int) $blockRow['layout_id'],
+            function () use ($item, $itemUpdateStruct): void {
+                $storedItem = $this->loadItem($item->id, $item->status);
+                $blockRow = $this->loadWritableRow($this->loadCollection($storedItem->collectionId, $item->status));
+                [$blockSettings, $itemSettings] = $this->loadSettings($blockRow);
+                $settings = $itemSettings[$item->id];
+
+                // A stored view type which cannot be used here is not shown, and must not be lost because of that
+                if ($itemUpdateStruct->viewType !== null && $itemUpdateStruct->viewType !== (string) $storedItem->viewType) {
+                    $settings['view_type'] = trim($itemUpdateStruct->viewType);
+                }
+
+                foreach ($itemUpdateStruct->config ?? [] as $configKey => $values) {
+                    $storedValues = $settings['config'][$configKey] ?? null;
+                    $settings['config'][$configKey] = $values + (is_array($storedValues) ? $storedValues : []);
+                }
+
+                if ($settings !== $itemSettings[$item->id]) {
+                    $itemSettings[$item->id] = $settings;
+                    $this->storeSettings($blockRow, $blockSettings, $itemSettings, [$item->id => $this->blockSettings->getItemColumns($settings)]);
+                }
+            },
+        );
 
         return $this->loadItem($item->id, $item->status);
     }
@@ -664,8 +719,67 @@ final class CollectionHandler implements CollectionHandlerInterface
                     throw ReadOnlyStorageException::cannotStore('the parameters of the block set which content it shows');
                 }
 
+                [$blockSettings, $itemSettings] = $this->loadSettings($blockRow);
+
                 $changes($blockRow);
+                $this->gateway->reset();
+
+                // The copy for older servers has the items in their order, so it has to follow every change of the list
+                $blockRow = $this->loadWritableRow($collection);
+                if (BlockSettings::isSupported($blockRow)) {
+                    [, $newItemSettings] = $this->loadSettings($blockRow, []);
+                    $this->storeSettings($blockRow, $blockSettings, $itemSettings + $newItemSettings);
+                }
             },
+        );
+    }
+
+    /**
+     * Returns the settings of the block and of all of its items, by the ID of the item.
+     *
+     * @param array<string, mixed> $blockRow
+     * @param array<string, string|null>|null $parameters
+     *
+     * @return array{
+     *     array{config: array<string, mixed>, always_available: bool, translatable: bool},
+     *     array<int, array{view_type: string, config: array<string, mixed>}>,
+     * }
+     */
+    private function loadSettings(array $blockRow, ?array $parameters = null): array
+    {
+        $blockId = (int) $blockRow['id'];
+        $parameters ??= $this->gateway->loadBlockParameters([$blockId])[$blockId] ?? [];
+
+        return [
+            $this->blockSettings->getBlockSettings($blockRow, $parameters),
+            $this->blockSettings->getItemSettings($this->gateway->loadBlockItems($blockId), $parameters),
+        ];
+    }
+
+    /**
+     * Stores the changed settings of items, and the copy of all settings of the block if it is another one now.
+     *
+     * @param array<string, mixed> $blockRow
+     * @param array{config: array<string, mixed>, always_available: bool, translatable: bool} $blockSettings
+     * @param array<int, array{view_type: string, config: array<string, mixed>}> $itemSettings
+     * @param array<int, array<string, string>> $itemColumns
+     */
+    private function storeSettings(array $blockRow, array $blockSettings, array $itemSettings, array $itemColumns = []): void
+    {
+        $blockId = (int) $blockRow['id'];
+        $itemRows = $this->gateway->loadBlockItems($blockId);
+
+        $copy = $this->blockSettings->createCopy($blockSettings, $itemRows, $itemSettings);
+        $storedCopy = $this->gateway->loadBlockParameters([$blockId])[$blockId][BlockSettings::PARAMETER] ?? null;
+        if (count($itemColumns) === 0 && $copy === $storedCopy) {
+            return;
+        }
+
+        $this->getLayoutWriter()->updateBlockSettings(
+            $blockRow,
+            $blockRow['config'] === null ? $this->blockSettings->getBlockColumns($blockSettings) : [],
+            $itemColumns + $this->blockSettings->getMissingItemColumns($itemRows, $itemSettings),
+            $copy,
         );
     }
 
@@ -1038,6 +1152,26 @@ final class CollectionHandler implements CollectionHandlerInterface
         return null;
     }
 
+    /**
+     * Returns the view type of a single item, or null if it has none which can be used here.
+     */
+    private function getItemViewType(int $blockId, int $status, string $viewType): ?string
+    {
+        $blockRow = $viewType !== '' ? $this->gateway->loadBlock($blockId, $status) : null;
+        if ($blockRow === null) {
+            return null;
+        }
+
+        [, , $itemViewType] = $this->identifierMap->getBlockDefinition(
+            (string) $blockRow['definition_identifier'],
+            (string) $blockRow['view_type'],
+            $viewType,
+        );
+
+        // Another view type is returned if the block does not have this one here
+        return $itemViewType === $viewType ? $viewType : null;
+    }
+
     private function findQuery(Collection $collection): ?Query
     {
         $source = $this->getSource(
@@ -1141,6 +1275,7 @@ final class CollectionHandler implements CollectionHandlerInterface
         }
 
         $blockParameters = $this->gateway->loadBlockParameters([$blockId])[$blockId] ?? [];
+        unset($blockParameters[BlockSettings::PARAMETER]);
         $parentId = (int) ($blockParameters['parent_node_id'] ?? 0);
         $queryType = trim((string) ($blockParameters['query_type'] ?? ''));
 

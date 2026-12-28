@@ -18,12 +18,17 @@ use function in_array;
  */
 final class StorageCapabilities
 {
+    private const LAYOUT_VERSIONS = 'nglayouts:layout:versions';
+
+    private const LAYOUT_DESCRIPTION = 'nglayouts:layout:edit_description';
+
+    private const ITEM_VIEW_TYPE = 'nglayouts:collection:item_view_type';
+
     /**
      * Changes which cannot be made (yet) to layouts stored by Exponential.
      */
     private const NOT_SUPPORTED_BY_EXPONENTIAL = [
         'nglayouts:layout:delete',
-        'nglayouts:layout:edit_description',
         'nglayouts:mapping:edit_description',
         'nglayouts:mapping:edit_group',
         'nglayouts:mapping:activate_group',
@@ -102,6 +107,16 @@ final class StorageCapabilities
 
     public function supports(string $change): bool
     {
+        // These depend on the version of the extension
+        if ($change === self::LAYOUT_VERSIONS) {
+            return $this->isLimited() && $this->gateway !== null && $this->gateway->hasLayoutVersions();
+        }
+
+        // The description and the settings of blocks and items came with the same version
+        if (in_array($change, [self::LAYOUT_DESCRIPTION, self::ITEM_VIEW_TYPE], true)) {
+            return !$this->isLimited() || ($this->gateway !== null && $this->gateway->hasLayoutDescription());
+        }
+
         return !in_array($change, self::NOT_SUPPORTED_BY_EXPONENTIAL, true) || !$this->isLimited();
     }
 }
