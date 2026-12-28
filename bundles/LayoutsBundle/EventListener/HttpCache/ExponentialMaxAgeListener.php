@@ -13,7 +13,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
 /**
  * Shortens the time for which shared caches keep the pages made with layouts of Exponential.
  *
- * Exponential does not know about the cache in front of the platform, so its changes can not purge the pages.
+ * Exponential only purges the cache in front of the platform if it is told to, so the pages can not be kept for long.
  */
 final class ExponentialMaxAgeListener implements EventSubscriberInterface
 {

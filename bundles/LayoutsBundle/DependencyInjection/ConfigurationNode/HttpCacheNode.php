@@ -25,7 +25,7 @@ final class HttpCacheNode implements ConfigurationNodeInterface
                     ->addDefaultsIfNotSet()
                 ->end()
                 ->scalarNode('exponential_max_age')
-                    ->info('Longest time in seconds for which a shared cache can keep a page if its layout is read from the tables of Exponential Layouts, as a change made in Exponential does not purge the cache. Set to null to keep the lifetime of the page.')
+                    ->info('Longest time in seconds for which a shared cache can keep a page if its layout is read from the tables of Exponential Layouts, as a change made in Exponential does not purge the cache by default. Set to null to keep the lifetime of the page.')
                     ->defaultValue(60)
                     ->validate()
                         ->ifTrue(static fn ($value): bool => $value !== null && (!is_int($value) || $value < 0))
