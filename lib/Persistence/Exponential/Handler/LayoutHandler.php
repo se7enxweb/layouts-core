@@ -44,10 +44,14 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
 
     private IdentifierMap $identifierMap;
 
-    private LayoutWriter $layoutWriter;
+    private ?LayoutWriter $layoutWriter;
 
-    public function __construct(Gateway $gateway, LayoutLoader $layoutLoader, IdentifierMap $identifierMap, LayoutWriter $layoutWriter)
-    {
+    public function __construct(
+        Gateway $gateway,
+        LayoutLoader $layoutLoader,
+        IdentifierMap $identifierMap,
+        ?LayoutWriter $layoutWriter = null
+    ) {
         $this->gateway = $gateway;
         $this->layoutLoader = $layoutLoader;
         $this->identifierMap = $identifierMap;
@@ -186,7 +190,7 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
 
         $draftRow = $this->loadLayoutRow($layout->id, Value::STATUS_DRAFT);
 
-        $this->layoutWriter->updateLayout(
+        $this->getLayoutWriter()->updateLayout(
             (int) $draftRow['id'],
             [
                 'name' => trim($layoutUpdateStruct->name ?? (string) $draftRow['name']),
@@ -222,7 +226,7 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
             throw ReadOnlyStorageException::cannotStore('the layout already has a draft');
         }
 
-        $this->layoutWriter->createDraft($this->loadLayoutRow($layout->id, Value::STATUS_PUBLISHED));
+        $this->getLayoutWriter()->createDraft($this->loadLayoutRow($layout->id, Value::STATUS_PUBLISHED));
 
         return $this->loadLayout($layout->id, Value::STATUS_DRAFT);
     }
@@ -236,7 +240,7 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
         $draftRow = $this->loadLayoutRow($layout->id, Value::STATUS_DRAFT);
         $publishedRow = $this->layoutLoader->loadLayoutData((int) $draftRow['id'], Value::STATUS_PUBLISHED);
 
-        $this->layoutWriter->publish($draftRow, $publishedRow);
+        $this->getLayoutWriter()->publish($draftRow, $publishedRow);
 
         return $this->loadLayout((int) ($publishedRow ?? $draftRow)['id'], Value::STATUS_PUBLISHED);
     }
@@ -256,7 +260,7 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
             throw ReadOnlyStorageException::cannotStore('the layout was never published, so it would be deleted together with its draft');
         }
 
-        $this->layoutWriter->deleteDraft($draftRow);
+        $this->getLayoutWriter()->deleteDraft($draftRow);
     }
 
     public function deleteLayoutTranslation(Layout $layout, string $locale): Layout
@@ -389,5 +393,18 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
     private function mapLayouts(array $rows, int $offset = 0, ?int $limit = null): array
     {
         return $this->layoutLoader->mapLayouts(array_slice($rows, $offset, $limit > 0 ? $limit : null));
+    }
+
+    /**
+     * The layout writer is missing only if the container was compiled by a version which could not write yet, as it is
+     * while the cache is cleared after an update.
+     */
+    private function getLayoutWriter(): LayoutWriter
+    {
+        if ($this->layoutWriter === null) {
+            throw ReadOnlyStorageException::cannotStore('the application was updated and its cache is not cleared yet');
+        }
+
+        return $this->layoutWriter;
     }
 }
