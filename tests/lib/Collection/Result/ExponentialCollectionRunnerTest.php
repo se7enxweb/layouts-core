@@ -60,15 +60,25 @@ final class ExponentialCollectionRunnerTest extends TestCase
     public static function listsDataProvider(): iterable
     {
         yield 'nothing picked' => [[], [1, 2, 3], [1, 2, 3]];
+
         yield 'between the results' => [[1 => 10], [1, 2, 3], [1, 10, 2, 3]];
+
         yield 'directly after the results' => [[3 => 10], [1, 2, 3], [1, 2, 3, 10]];
+
         yield 'behind the end' => [[5 => 10], [1, 2, 3], [1, 2, 3, 10]];
+
         yield 'several behind the end' => [[9 => 11, 5 => 10], [1, 2, 3], [1, 2, 3, 10, 11]];
+
         yield 'between the results and behind the end' => [[0 => 10, 7 => 11], [1, 2, 3], [10, 1, 2, 3, 11]];
+
         yield 'without results' => [[5 => 10], [], [10]];
+
         yield 'also found by the query' => [[0 => 3], [1, 2, 3], [3, 1, 2]];
+
         yield 'also found by the query and behind the end' => [[5 => 1], [1, 2, 3], [2, 3, 1]];
+
         yield 'content which does not exist' => [[1 => null, 5 => 10], [1, 2, 3], [1, 2, 3, 10]];
+
         yield 'only content which does not exist' => [[5 => null], [1, 2, 3], [1, 2, 3]];
     }
 

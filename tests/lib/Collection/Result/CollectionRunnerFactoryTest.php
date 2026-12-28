@@ -51,12 +51,14 @@ final class CollectionRunnerFactoryTest extends TestCase
      * @covers \Netgen\Layouts\Collection\Result\CollectionRunnerFactory::__construct
      * @covers \Netgen\Layouts\Collection\Result\CollectionRunnerFactory::getCollectionRunner
      *
+     * @param class-string $runnerClass
+     *
      * @dataProvider storageDataProvider
      */
     public function testGetCollectionRunnerDependsOnTheStorage(string $storage, string $runnerClass): void
     {
         $factory = new CollectionRunnerFactory(
-            $this->cmsItemBuilderMock,
+            $this->createMock(CmsItemBuilderInterface::class),
             new VisibilityResolver([]),
             new StorageSelector(new Gateway($this->createMock(Connection::class), new LayoutTypeFilter([])), $storage),
         );
@@ -73,6 +75,7 @@ final class CollectionRunnerFactoryTest extends TestCase
     public static function storageDataProvider(): iterable
     {
         yield 'layouts of the platform' => [StorageSelector::STORAGE_PLATFORM, DynamicCollectionRunner::class];
+
         yield 'layouts of Exponential' => [StorageSelector::STORAGE_EXPONENTIAL, ExponentialCollectionRunner::class];
     }
 
