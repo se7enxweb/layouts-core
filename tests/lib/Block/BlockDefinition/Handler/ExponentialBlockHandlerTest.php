@@ -11,6 +11,7 @@ use Netgen\Layouts\Exception\Item\ItemException;
 use Netgen\Layouts\Item\CmsItem;
 use Netgen\Layouts\Item\CmsItemLoaderInterface;
 use Netgen\Layouts\Parameters\Parameter;
+use Netgen\Layouts\Parameters\ParameterList;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -96,7 +97,7 @@ final class ExponentialBlockHandlerTest extends TestCase
         $parameters = new DynamicParameters();
         $handler->getDynamicParameters(
             $parameters,
-            Block::fromArray(['parameters' => array_map(static fn ($value): Parameter => Parameter::fromArray(['value' => $value]), $values)]),
+            Block::fromArray(['parameters' => new ParameterList(array_map(static fn ($value): Parameter => Parameter::fromArray(['value' => $value]), $values))]),
         );
 
         return $parameters;

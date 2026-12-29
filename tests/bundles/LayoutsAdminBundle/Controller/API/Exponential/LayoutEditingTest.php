@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Netgen\Bundle\LayoutsAdminBundle\Tests\Controller\API\Exponential;
 
+use Netgen\Bundle\LayoutsAdminBundle\EventListener\ThrowableConversionListener;
+use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -15,6 +17,7 @@ use const JSON_THROW_ON_ERROR;
 /**
  * Edits a layout stored by Exponential in the way in which the administration app does it.
  */
+#[CoversClass(ThrowableConversionListener::class)]
 final class LayoutEditingTest extends ExponentialApiTestCase
 {
     private const string LAYOUT_UUID = 'aaaaaaaa-1111-5111-8000-1111111111aa';
@@ -83,9 +86,9 @@ final class LayoutEditingTest extends ExponentialApiTestCase
             Request::METHOD_POST,
             $url . '/items',
             Response::HTTP_UNPROCESSABLE_ENTITY,
-            ['items' => [['value' => 72, 'value_type' => 'my_value_type', 'position' => 0]]],
+            ['items' => [['value' => 72, 'value_type' => 'test_value_type', 'position' => 0]]],
         );
-        self::assertStringContainsString('items of the "my_value_type" type cannot be picked there', $refusal['message']);
+        self::assertStringContainsString('items of the "test_value_type" type cannot be picked there', $refusal['message']);
         self::assertSame(0, (int) $this->connection->fetchOne('SELECT count(*) FROM explayouts_collection_item WHERE value_id = 72'));
     }
 

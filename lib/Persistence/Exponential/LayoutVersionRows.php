@@ -97,7 +97,6 @@ final class LayoutVersionRows
 
             $this->rows[$table] = $rows;
         }
-
     }
 
     /**

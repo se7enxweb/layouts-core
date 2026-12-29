@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Tests\Persistence\Exponential;
 
+use Netgen\Layouts\API\Values\Block\Block;
 use Netgen\Layouts\Block\BlockDefinition;
 use Netgen\Layouts\Block\BlockDefinition\Configuration\Collection as CollectionConfig;
 use Netgen\Layouts\Block\BlockDefinition\Configuration\ConfigProviderInterface;
+use Netgen\Layouts\Block\BlockDefinition\Configuration\ItemViewType;
 use Netgen\Layouts\Block\BlockDefinition\Configuration\Provider\StaticConfigProvider;
+use Netgen\Layouts\Block\BlockDefinition\Configuration\ViewType;
 use Netgen\Layouts\Block\ContainerDefinition;
 use Netgen\Layouts\Block\Registry\BlockDefinitionRegistry;
 use Netgen\Layouts\Collection\QueryType\QueryType;
@@ -59,8 +62,10 @@ use Netgen\Layouts\Tests\Persistence\Exponential\Stubs\SemanticPathInfoTarget;
 use Netgen\Layouts\Tests\Persistence\Exponential\Stubs\SiteAccessCondition;
 use Netgen\Layouts\Tests\Persistence\Exponential\Stubs\SubtreeTarget;
 use Netgen\Layouts\Tests\Stubs\Container;
+use Symfony\Component\OptionsResolver\OptionsResolver;
 
 use function array_combine;
+use function array_diff_key;
 use function array_fill_keys;
 use function array_keys;
 use function array_map;
@@ -316,7 +321,7 @@ trait TestCaseTrait
                                         'sort_type' => new ParameterType\TextLineType(),
                                         'sort_direction' => new ParameterType\TextLineType(),
                                         'query_type' => new ParameterType\TextLineType(),
-                                        'content_types' => [new ParameterType\ChoiceType(), ['multiple' => true, 'options' => []], null],
+                                        'content_types' => [new ParameterType\ChoiceType(), ['multiple' => true, 'options' => ['Article' => 'ng_article', 'News' => 'ng_news', 'Video' => 'ng_video']], null],
                                     ],
                                 ),
                             ],
@@ -392,7 +397,23 @@ trait TestCaseTrait
     {
         if (count($viewTypes) === 0) {
             // Knows its view types only when it has the block, as the provider of the component blocks
-            return self::createStub(ConfigProviderInterface::class);
+            $configProvider = self::createStub(ConfigProviderInterface::class);
+            $configProvider->method('provideViewTypes')->willReturnCallback(
+                static fn (?Block $block = null): array => $block === null ? [] : [
+                    $block->viewType => ViewType::fromArray(
+                        [
+                            'identifier' => $block->viewType,
+                            'name' => 'View type',
+                            'itemViewTypes' => [
+                                $block->itemViewType => ItemViewType::fromArray(['identifier' => $block->itemViewType, 'name' => 'Item view type']),
+                            ],
+                            'validParameters' => null,
+                        ],
+                    ),
+                ],
+            );
+
+            return $configProvider;
         }
 
         return new StaticConfigProvider(
@@ -423,12 +444,21 @@ trait TestCaseTrait
         foreach ($parameters as $name => $parameter) {
             [$type, $options, $defaultValue, $children, $isRequired] = (is_array($parameter) ? $parameter : [$parameter]) + [null, [], null, [], false];
 
+            // The options which every parameter has, as in the builder of the parameters
+            $optionsResolver = new OptionsResolver();
+            $optionsResolver->setDefaults(['required' => $isRequired, 'default_value' => $defaultValue, 'translatable' => false]);
+            $type->configureOptions($optionsResolver);
+            $options = $optionsResolver->resolve($options);
+
             $data = [
                 'name' => $name,
                 'type' => $type,
-                'options' => $options + ['translatable' => false],
-                'defaultValue' => $defaultValue,
+                'options' => array_diff_key($options, ['required' => true, 'default_value' => true, 'translatable' => true]),
+                'defaultValue' => $options['default_value'],
                 'isRequired' => $isRequired,
+                'isReadOnly' => false,
+                'isTranslatable' => $options['translatable'],
+                'label' => null,
             ];
 
             $definitions[$name] = ParameterDefinition::fromArray(

@@ -7,6 +7,7 @@ namespace Netgen\Layouts\Tests\Core\Service\Exponential;
 use Netgen\Layouts\API\Values\Block\BlockUpdateStruct;
 use Netgen\Layouts\API\Values\Layout\Layout;
 use Netgen\Layouts\API\Values\Status;
+use Netgen\Layouts\Block\NullBlockDefinition;
 use Netgen\Layouts\Exception\BadStateException;
 use Netgen\Layouts\Exception\NotFoundException;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
@@ -14,10 +15,14 @@ use Netgen\Layouts\Layout\Type\LayoutType;
 use Netgen\Layouts\Layout\Type\Zone;
 use Netgen\Layouts\Parameters\Value\LinkValue;
 use Netgen\Layouts\Persistence\Doctrine\TransactionHandler;
+use Netgen\Layouts\Persistence\Exponential\Handler\LayoutHandler;
+use Netgen\Layouts\Persistence\Exponential\LayoutWriter;
 use Netgen\Layouts\Persistence\Exponential\UuidFactory;
 use Netgen\Layouts\Persistence\TransactionHandlerInterface;
+use Netgen\Layouts\Persistence\Values\Status as PersistenceStatus;
 use Netgen\Layouts\Tests\Core\CoreTestCase;
 use Netgen\Layouts\Tests\Persistence\Exponential\TestCaseTrait;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
@@ -40,8 +45,11 @@ use function time;
 /**
  * Edits the layouts stored by Exponential through the services of the platform and checks the rows.
  */
+#[CoversClass(LayoutHandler::class)]
+#[CoversClass(LayoutWriter::class)]
 final class LayoutEditingTest extends CoreTestCase
 {
+    use RegistriesTrait;
     use TestCaseTrait {
         createLayoutHandler as protected;
         createBlockHandler as protected;
@@ -60,8 +68,6 @@ final class LayoutEditingTest extends CoreTestCase
     protected function setUp(): void
     {
         $this->createExponentialDatabase();
-        $this->blockDefinitionRegistry = $this->registries->get('block_definition');
-        $this->layoutTypeRegistry = $this->registries->get('layout_type');
 
         parent::setUp();
     }
@@ -176,6 +182,11 @@ final class LayoutEditingTest extends CoreTestCase
 
         $count = 0;
         foreach ($this->loadDraftBlocks() as $block) {
+            // The services refuse to save a block whose definition is not known
+            if ($block->definition instanceof NullBlockDefinition) {
+                continue;
+            }
+
             foreach ($block->availableLocales as $locale) {
                 $localeBlock = $this->blockService->loadBlockDraft($block->id, [$locale], false);
                 $this->blockService->updateBlock($localeBlock, $this->blockService->newBlockUpdateStruct($locale, $localeBlock));
@@ -635,8 +646,8 @@ final class LayoutEditingTest extends CoreTestCase
     private function loadDraftBlocks(): array
     {
         $blocks = [];
-        foreach ($this->layoutHandler->loadLayoutZones($this->layoutHandler->loadLayout(self::LANDING_PAGE_UUID, Status::Draft)) as $zone) {
-            foreach ($this->blockHandler->loadChildBlocks($this->blockHandler->loadBlock($zone->rootBlockId, Status::Draft)) as $block) {
+        foreach ($this->layoutHandler->loadLayoutZones($this->layoutHandler->loadLayout(self::LANDING_PAGE_UUID, PersistenceStatus::Draft)) as $zone) {
+            foreach ($this->blockHandler->loadChildBlocks($this->blockHandler->loadBlock($zone->rootBlockId, PersistenceStatus::Draft)) as $block) {
                 $blocks[] = $this->blockService->loadBlockDraft(Uuid::fromString($block->uuid));
 
                 foreach ($this->blockHandler->loadChildBlocks($block) as $childBlock) {

@@ -249,7 +249,7 @@ final class CollectionHandler implements CollectionHandlerInterface
                     'position' => $source['query_type'] !== null ? (int) $row['position'] : count($items),
                     'value' => (int) $row['value_id'],
                     'valueType' => self::ITEM_VALUE_TYPE,
-                    'viewType' => $this->getItemViewType($collection->blockId, (int) LayoutLoader::getExponentialStatus($collection->status), $settings['view_type']),
+                    'viewType' => $this->getItemViewType($collection->blockId, LayoutLoader::getExponentialStatus($collection->status), $settings['view_type']),
                     'status' => $collection->status,
                     'config' => $settings['config'],
                 ],

@@ -208,7 +208,7 @@ final class LayoutWriterTest extends TestCase
     /**
      * @return \Netgen\Layouts\Persistence\Values\Block\Block[]
      */
-    private function loadBlocks(int $layoutId, int $status): array
+    private function loadBlocks(int $layoutId, Status $status): array
     {
         return array_values(
             array_filter(

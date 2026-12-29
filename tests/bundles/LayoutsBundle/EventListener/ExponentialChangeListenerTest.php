@@ -35,7 +35,7 @@ final class ExponentialChangeListenerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->connection = DriverManager::getConnection(['url' => 'sqlite://:memory:']);
+        $this->connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
         $this->connection->executeStatement('CREATE TABLE ezsite_data (name text, value text)');
         $this->connection->executeStatement('CREATE TABLE ezpending_actions (id integer PRIMARY KEY, action text, created integer, param text)');
         $this->connection->insert('ezsite_data', ['name' => 'explayouts_server_sync', 'value' => '1']);

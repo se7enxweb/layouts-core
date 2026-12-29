@@ -10,11 +10,17 @@ use Netgen\Layouts\API\Values\LayoutResolver\RuleGroup;
 use Netgen\Layouts\API\Values\LayoutResolver\Target;
 use Netgen\Layouts\Exception\NotFoundException;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
+use Netgen\Layouts\Layout\Resolver\Registry\ConditionTypeRegistry;
+use Netgen\Layouts\Layout\Resolver\Registry\TargetTypeRegistry;
 use Netgen\Layouts\Persistence\Doctrine\TransactionHandler;
+use Netgen\Layouts\Persistence\Exponential\Handler\LayoutResolverHandler;
+use Netgen\Layouts\Persistence\Exponential\RuleDraftStorage;
+use Netgen\Layouts\Persistence\Exponential\RuleWriter;
 use Netgen\Layouts\Persistence\Exponential\UuidFactory;
 use Netgen\Layouts\Persistence\TransactionHandlerInterface;
 use Netgen\Layouts\Tests\Core\CoreTestCase;
 use Netgen\Layouts\Tests\Persistence\Exponential\TestCaseTrait;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
@@ -37,8 +43,12 @@ use const JSON_THROW_ON_ERROR;
 /**
  * Edits the mappings stored by Exponential through the services of the platform and checks the rows.
  */
+#[CoversClass(LayoutResolverHandler::class)]
+#[CoversClass(RuleDraftStorage::class)]
+#[CoversClass(RuleWriter::class)]
 final class MappingEditingTest extends CoreTestCase
 {
+    use RegistriesTrait;
     use TestCaseTrait {
         createLayoutHandler as protected;
         createBlockHandler as protected;
@@ -53,10 +63,6 @@ final class MappingEditingTest extends CoreTestCase
     protected function setUp(): void
     {
         $this->createExponentialDatabase();
-        $this->blockDefinitionRegistry = $this->registries->get('block_definition');
-        $this->layoutTypeRegistry = $this->registries->get('layout_type');
-        $this->targetTypeRegistry = $this->registries->get('target_type');
-        $this->conditionTypeRegistry = $this->registries->get('condition_type');
 
         parent::setUp();
 
@@ -490,6 +496,22 @@ final class MappingEditingTest extends CoreTestCase
                 self::assertCount(1, $this->getParts($this->loadAllRows(), 'target', 8));
             }
         }
+    }
+
+    protected function createTargetTypeRegistry(): TargetTypeRegistry
+    {
+        $registry = $this->registries->get('target_type');
+        self::assertInstanceOf(TargetTypeRegistry::class, $registry);
+
+        return $registry;
+    }
+
+    protected function createConditionTypeRegistry(): ConditionTypeRegistry
+    {
+        $registry = $this->registries->get('condition_type');
+        self::assertInstanceOf(ConditionTypeRegistry::class, $registry);
+
+        return $registry;
     }
 
     protected function createTransactionHandler(): TransactionHandlerInterface

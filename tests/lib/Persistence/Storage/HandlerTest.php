@@ -152,8 +152,9 @@ final class HandlerTest extends TestCase
 
     public function testPlatformSiteCostsOneQuery(): void
     {
-        $connection = $this->createConnection(true);
-        $connection->expects(self::once())->method('executeQuery');
+        $connection = $this->createMock(Connection::class);
+        $connection->method('getDatabasePlatform')->willReturn(new SQLitePlatform());
+        $connection->expects(self::once())->method('executeQuery')->willReturnCallback($this->createAnswer(true));
 
         $selector = new StorageSelector(new Gateway($connection, new LayoutTypeFilter([])));
 
@@ -166,29 +167,30 @@ final class HandlerTest extends TestCase
         return new StorageSelector(new Gateway($this->createConnection($platformHasLayouts), new LayoutTypeFilter([])));
     }
 
-    /**
-     * @return \Doctrine\DBAL\Connection&\PHPUnit\Framework\MockObject\MockObject
-     */
     private function createConnection(bool $platformHasLayouts): Connection
     {
-        $connection = $this->createMock(Connection::class);
+        $connection = self::createStub(Connection::class);
         $connection->method('getDatabasePlatform')->willReturn(new SQLitePlatform());
-        $connection
-            ->method('executeQuery')
-            ->willReturnCallback(
-                static function (string $query) use ($platformHasLayouts): Result {
-                    $rows = str_contains($query, 'nglayouts_layout') ?
-                        ($platformHasLayouts ? [['id' => 1]] : []) :
-                        [['layout_type' => 'layout_2']];
-
-                    $result = self::createStub(Result::class);
-                    $result->method('fetchAllAssociative')->willReturn($rows);
-                    $result->method('rowCount')->willReturn(count($rows));
-
-                    return $result;
-                },
-            );
+        $connection->method('executeQuery')->willReturnCallback($this->createAnswer($platformHasLayouts));
 
         return $connection;
+    }
+
+    /**
+     * @return callable(string): \Doctrine\DBAL\Result
+     */
+    private function createAnswer(bool $platformHasLayouts): callable
+    {
+        return static function (string $query) use ($platformHasLayouts): Result {
+            $rows = str_contains($query, 'nglayouts_layout') ?
+                ($platformHasLayouts ? [['id' => 1]] : []) :
+                [['layout_type' => 'layout_2']];
+
+            $result = self::createStub(Result::class);
+            $result->method('fetchAllAssociative')->willReturn($rows);
+            $result->method('rowCount')->willReturn(count($rows));
+
+            return $result;
+        };
     }
 }

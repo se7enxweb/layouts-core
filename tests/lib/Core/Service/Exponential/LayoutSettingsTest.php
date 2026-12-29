@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Netgen\Layouts\Tests\Core\Service\Exponential;
 
 use Netgen\Layouts\API\Values\Layout\Layout;
-use Netgen\Layouts\API\Values\Status;
 use Netgen\Layouts\Exception\NotFoundException;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 use Netgen\Layouts\Persistence\Doctrine\TransactionHandler;
 use Netgen\Layouts\Persistence\Exponential\BlockSettings;
 use Netgen\Layouts\Persistence\Exponential\LayoutHistory;
+use Netgen\Layouts\Persistence\Exponential\LayoutVersions;
 use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
 use Netgen\Layouts\Persistence\Storage\StorageSelector;
 use Netgen\Layouts\Persistence\TransactionHandlerInterface;
@@ -20,8 +20,10 @@ use Netgen\Layouts\Persistence\Values\Block\BlockTranslationUpdateStruct;
 use Netgen\Layouts\Persistence\Values\Block\BlockUpdateStruct as PersistenceBlockUpdateStruct;
 use Netgen\Layouts\Persistence\Values\Collection\ItemCreateStruct;
 use Netgen\Layouts\Persistence\Values\Collection\ItemUpdateStruct;
+use Netgen\Layouts\Persistence\Values\Status;
 use Netgen\Layouts\Tests\Core\CoreTestCase;
 use Netgen\Layouts\Tests\Persistence\Exponential\TestCaseTrait;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
@@ -41,8 +43,12 @@ use const JSON_THROW_ON_ERROR;
 /**
  * Old versions of layouts and the settings of blocks and items, in the tables which Exponential uses for them.
  */
+#[CoversClass(BlockSettings::class)]
+#[CoversClass(LayoutHistory::class)]
+#[CoversClass(LayoutVersions::class)]
 final class LayoutSettingsTest extends CoreTestCase
 {
+    use RegistriesTrait;
     use TestCaseTrait {
         createLayoutHandler as protected;
         createBlockHandler as protected;
@@ -61,8 +67,6 @@ final class LayoutSettingsTest extends CoreTestCase
     protected function setUp(): void
     {
         $this->createExponentialDatabase();
-        $this->blockDefinitionRegistry = $this->registries->get('block_definition');
-        $this->layoutTypeRegistry = $this->registries->get('layout_type');
 
         parent::setUp();
     }
@@ -660,7 +664,7 @@ final class LayoutSettingsTest extends CoreTestCase
             foreach ($blocks as $block) {
                 $children = [];
                 foreach ($block->placeholders as $placeholder) {
-                    $children[] = $describe($placeholder);
+                    $children[] = $describe($placeholder->blocks);
                 }
 
                 $items = [];
@@ -682,7 +686,7 @@ final class LayoutSettingsTest extends CoreTestCase
         return $zones;
     }
 
-    private function findBlock(int $layoutId, PersistenceStatus $status, string $name): PersistenceBlock
+    private function findBlock(int $layoutId, Status $status, string $name): PersistenceBlock
     {
         foreach ($this->createBlockHandler()->loadLayoutBlocks($this->createLayoutHandler()->loadLayout($layoutId, $status)) as $block) {
             if ($block->name === $name) {

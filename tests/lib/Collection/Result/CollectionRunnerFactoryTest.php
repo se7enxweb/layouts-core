@@ -57,7 +57,7 @@ final class CollectionRunnerFactoryTest extends TestCase
         $query = Query::fromArray(['queryType' => new QueryType('type')]);
 
         self::assertInstanceOf($runnerClass, $factory->getCollectionRunner(Collection::fromArray(['query' => $query])));
-        self::assertInstanceOf(ManualCollectionRunner::class, $factory->getCollectionRunner(new Collection()));
+        self::assertInstanceOf(ManualCollectionRunner::class, $factory->getCollectionRunner(Collection::fromArray(['query' => null])));
     }
 
     /**

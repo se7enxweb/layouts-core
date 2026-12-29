@@ -19,10 +19,13 @@ use Netgen\Layouts\Collection\Registry\QueryTypeRegistry;
 use Netgen\Layouts\Exception\BadStateException;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 use Netgen\Layouts\Persistence\Doctrine\TransactionHandler;
+use Netgen\Layouts\Persistence\Exponential\Handler\CollectionHandler;
 use Netgen\Layouts\Persistence\TransactionHandlerInterface;
 use Netgen\Layouts\Persistence\Values\Collection\QueryTranslationUpdateStruct;
+use Netgen\Layouts\Persistence\Values\Status as PersistenceStatus;
 use Netgen\Layouts\Tests\Core\CoreTestCase;
 use Netgen\Layouts\Tests\Persistence\Exponential\TestCaseTrait;
+use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Component\Uid\Uuid;
 
 use function array_filter;
@@ -37,8 +40,10 @@ use function sprintf;
 /**
  * Fills the lists of layouts stored by Exponential through the services of the platform, and checks the rows.
  */
+#[CoversClass(CollectionHandler::class)]
 final class ListEditingTest extends CoreTestCase
 {
+    use RegistriesTrait;
     use TestCaseTrait {
         createLayoutHandler as protected;
         createBlockHandler as protected;
@@ -53,25 +58,6 @@ final class ListEditingTest extends CoreTestCase
     protected function setUp(): void
     {
         $this->createExponentialDatabase();
-        $this->blockDefinitionRegistry = $this->registries->get('block_definition');
-        $this->layoutTypeRegistry = $this->registries->get('layout_type');
-
-        /** @var \Netgen\Layouts\Collection\Registry\QueryTypeRegistry $queryTypeRegistry */
-        $queryTypeRegistry = $this->registries->get('query_type');
-        $this->queryTypeRegistry = new QueryTypeRegistry(
-            [
-                'ibexa_content_search' => $queryTypeRegistry->getQueryType('ibexa_content_search'),
-                'content_by_topic' => $queryTypeRegistry->getQueryType('content_by_topic'),
-                'ibexa_content_tags' => QueryType::fromArray(['type' => 'ibexa_content_tags', 'isEnabled' => true, 'parameterDefinitions' => []]),
-            ],
-        );
-
-        $this->itemDefinitionRegistry = new ItemDefinitionRegistry(
-            array_map(
-                static fn (string $type): ItemDefinition => ItemDefinition::fromArray(['valueType' => $type, 'configDefinitions' => []]),
-                ['ibexa_location' => 'ibexa_location', 'ibexa_content' => 'ibexa_content'],
-            ),
-        );
 
         parent::setUp();
 
@@ -363,7 +349,7 @@ final class ListEditingTest extends CoreTestCase
         // Exponential does not use this parameter
         $this->assertRefused(
             function (): void {
-                $query = $this->collectionHandler->loadQuery($this->getQuery('Block 205')->id, Status::Draft);
+                $query = $this->collectionHandler->loadQuery($this->getQuery('Block 205')->id, PersistenceStatus::Draft);
                 $this->collectionHandler->updateQueryTranslation($query, 'en_GB', QueryTranslationUpdateStruct::fromArray(['parameters' => ['depth' => 3]]));
             },
             'does not have the "depth" parameter',
@@ -382,6 +368,30 @@ final class ListEditingTest extends CoreTestCase
         }
 
         self::assertSame($before, $this->loadAllRows());
+    }
+
+    protected function createQueryTypeRegistry(): QueryTypeRegistry
+    {
+        $registry = $this->registries->get('query_type');
+        self::assertInstanceOf(QueryTypeRegistry::class, $registry);
+
+        return new QueryTypeRegistry(
+            [
+                'ibexa_content_search' => $registry->getQueryType('ibexa_content_search'),
+                'content_by_topic' => $registry->getQueryType('content_by_topic'),
+                'ibexa_content_tags' => QueryType::fromArray(['type' => 'ibexa_content_tags', 'isEnabled' => true, 'parameterDefinitions' => []]),
+            ],
+        );
+    }
+
+    protected function createItemDefinitionRegistry(): ItemDefinitionRegistry
+    {
+        return new ItemDefinitionRegistry(
+            array_map(
+                static fn (string $type): ItemDefinition => ItemDefinition::fromArray(['valueType' => $type, 'configDefinitions' => []]),
+                ['ibexa_location' => 'ibexa_location', 'ibexa_content' => 'ibexa_content'],
+            ),
+        );
     }
 
     protected function createTransactionHandler(): TransactionHandlerInterface

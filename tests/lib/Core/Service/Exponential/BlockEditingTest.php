@@ -13,10 +13,13 @@ use Netgen\Layouts\Exception\BadStateException;
 use Netgen\Layouts\Exception\NotFoundException;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 use Netgen\Layouts\Persistence\Doctrine\TransactionHandler;
+use Netgen\Layouts\Persistence\Exponential\Handler\BlockHandler;
+use Netgen\Layouts\Persistence\Exponential\LayoutWriter;
 use Netgen\Layouts\Persistence\Exponential\UuidFactory;
 use Netgen\Layouts\Persistence\TransactionHandlerInterface;
 use Netgen\Layouts\Tests\Core\CoreTestCase;
 use Netgen\Layouts\Tests\Persistence\Exponential\TestCaseTrait;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Uid\Uuid;
 
@@ -38,8 +41,11 @@ use function sprintf;
  * Adds, copies, moves, translates and deletes blocks of the layouts stored by Exponential, through the services of the
  * platform, and checks the rows. The blocks of the landing page are known by their names, e.g. "Block 203".
  */
+#[CoversClass(BlockHandler::class)]
+#[CoversClass(LayoutWriter::class)]
 final class BlockEditingTest extends CoreTestCase
 {
+    use RegistriesTrait;
     use TestCaseTrait {
         createLayoutHandler as protected;
         createBlockHandler as protected;
@@ -59,8 +65,6 @@ final class BlockEditingTest extends CoreTestCase
     protected function setUp(): void
     {
         $this->createExponentialDatabase();
-        $this->blockDefinitionRegistry = $this->registries->get('block_definition');
-        $this->layoutTypeRegistry = $this->registries->get('layout_type');
 
         parent::setUp();
 

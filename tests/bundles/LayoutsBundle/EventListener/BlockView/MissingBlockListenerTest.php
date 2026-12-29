@@ -17,7 +17,6 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
 
-
 #[CoversClass(MissingBlockListener::class)]
 #[CoversClass(MissingBlockReporter::class)]
 final class MissingBlockListenerTest extends TestCase
