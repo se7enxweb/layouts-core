@@ -123,7 +123,14 @@ final class ExponentialCollectionRunner implements CollectionRunnerInterface
                 $subItem = isset($hiddenItems[$i]) ? new ManualItem($hiddenItems[$i]) : null;
             }
 
-            $results[] = new Result($i, $value, $subItem, $collection->getSlot($i));
+            $results[] = Result::fromArray(
+                [
+                    'position' => $i,
+                    'item' => $value,
+                    'subItem' => $subItem,
+                    'slot' => $collection->getSlot($i),
+                ],
+            );
         }
 
         return $results;

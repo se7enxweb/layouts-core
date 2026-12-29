@@ -86,7 +86,7 @@ final class ExponentialCollectionRunnerTest extends TestCase
         $results = [...$this->getRunner()->runCollection($this->getCollection([1 => null, 5 => 10], [1, 2, 3]), 0, 200)];
 
         self::assertSame([0, 1, 2, 3], array_map(static fn (Result $result): int => $result->position, $results));
-        self::assertInstanceOf(ManualItem::class, $results[3]->getItem());
+        self::assertInstanceOf(ManualItem::class, $results[3]->item);
         self::assertNull($results[0]->subItem);
 
         // The result which takes the place of a picked item names the item, as for other collections
