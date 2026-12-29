@@ -22,6 +22,10 @@ netgen_layouts:
 * `exponential`: always use `explayouts_*` tables.
 * `platform`: always use `nglayouts_*` tables.
 
+With `auto`, the database is asked for this once in a request, before layouts are used for the first time: one short query on
+a site with layouts in `nglayouts_*` tables. If the database does not answer, `nglayouts_*` tables are used, and the error is
+written to the log. A site which does not share its database with Exponential can avoid the question with `storage: platform`.
+
 A change made in Exponential does not purge the HTTP cache in front of the platform by default. The pages whose layout is read
 from `explayouts_*` tables are therefore kept in shared caches for at most a minute. The limit is in seconds, and
 `null` turns it off:
@@ -148,6 +152,18 @@ one, add `block/exponential/<name>.html.twig` to the design, or define a block w
 uses (e.g. `card`). An image chosen as content is shown with the `standard` view of the item. Grids, carousels and
 logos are shown as a list or a gallery. The components with their content in the CMS (`exp_component_hero` etc.) need
 their definitions and templates in the application, as they need them in Exponential.
+
+### Notes for the upgrade
+
+These changes also concern sites which do not share their database with Exponential:
+
+* The services `netgen_layouts.persistence.layout.handler`, `block.handler`, `collection.handler` and `layout_resolver.handler`
+  are objects which select the storage. Code of the application should expect the interfaces, e.g.
+  `Netgen\Layouts\Persistence\Handler\LayoutHandlerInterface`, and not the classes of the Doctrine storage. With
+  `storage: platform`, the services are the objects of the Doctrine storage, as before.
+* A block which cannot be shown is written to the log as an error, and in debug mode a note is shown in its place.
+* The definitions of the simple blocks which come with Exponential (`exponential_*`) are registered on every site. The editor
+  does not offer them.
 
 ## For developers
 
