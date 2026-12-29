@@ -70,6 +70,9 @@ final class MappingPermissionsTest extends WebTestCase
 
     public function testCreateRuleIsRefusedWithoutThePermission(): void
     {
+        // The refused request is logged
+        $this->expectErrorLog();
+
         $before = $this->loadRules();
 
         $this->request('reader', Request::METHOD_POST, self::GROUP_URL . '/new_rule', Response::HTTP_FORBIDDEN);
@@ -82,6 +85,9 @@ final class MappingPermissionsTest extends WebTestCase
 
     public function testReorderIsRefusedWithoutThePermission(): void
     {
+        // The refused request is logged
+        $this->expectErrorLog();
+
         $before = $this->loadRules();
 
         $this->request('reader', Request::METHOD_POST, self::GROUP_URL . '/priorities', Response::HTTP_FORBIDDEN, self::PRIORITIES);

@@ -28,6 +28,9 @@ final class LayoutVersionsTest extends ExponentialApiTestCase
 
     public function testVersions(): void
     {
+        // The refused request is logged
+        $this->expectErrorLog();
+
         $this->addExponentialSettings();
 
         // The template of the layout type needs all of its zones
@@ -74,6 +77,9 @@ final class LayoutVersionsTest extends ExponentialApiTestCase
 
     public function testVersionsAreNotOfferedWithoutTheTable(): void
     {
+        // The refused request is logged
+        $this->expectErrorLog();
+
         $this->request(Request::METHOD_GET, self::VERSIONS_URL, [], Response::HTTP_NOT_FOUND);
 
         self::assertStringNotContainsString('/versions"', $this->request(Request::METHOD_GET, '/nglayouts/admin/shared_layouts/list'));
