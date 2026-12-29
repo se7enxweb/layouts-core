@@ -31,11 +31,23 @@ final class ExponentialMaxAgeListener implements EventSubscriberInterface
 
     public function onKernelResponse(ResponseEvent $event): void
     {
-        if ($this->maxAge === null || !$event->isMainRequest()) {
+        if (!$event->isMainRequest()) {
             return;
         }
 
         $response = $event->getResponse();
+
+        // The page may be without its layout, which must not stay in a cache
+        if ($this->storageSelector->isUncertain()) {
+            $response->setPrivate();
+            $response->headers->addCacheControlDirective('no-store');
+
+            return;
+        }
+
+        if ($this->maxAge === null) {
+            return;
+        }
 
         // Shared caches use the "max-age" directive too if there is no "s-maxage"
         if ($response->headers->hasCacheControlDirective('private') || ($response->getMaxAge() ?? 0) <= $this->maxAge) {

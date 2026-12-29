@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Netgen\Bundle\LayoutsBundle\Tests\EventListener\HttpCache;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\InvalidArgumentException;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Netgen\Bundle\LayoutsBundle\EventListener\HttpCache\ExponentialMaxAgeListener;
 use Netgen\Layouts\API\Values\Block\Block;
 use Netgen\Layouts\API\Values\Layout\Layout;
@@ -62,6 +64,27 @@ final class ExponentialMaxAgeListenerTest extends TestCase
         );
 
         self::assertSame($expected, $response->headers->get('Cache-Control'));
+    }
+
+    public function testPageIsNotKeptIfTheDatabaseDidNotAnswer(): void
+    {
+        $connection = self::createStub(Connection::class);
+        $connection->method('getDatabasePlatform')->willReturn(new SQLitePlatform());
+        $connection->method('executeQuery')->willThrowException(new InvalidArgumentException('No connection'));
+
+        $selector = new StorageSelector(new Gateway($connection, new LayoutTypeFilter([])));
+        self::assertFalse($selector->useExponential());
+
+        $response = new Response();
+        $response->headers->set('Cache-Control', 'public, s-maxage=86400');
+
+        new ExponentialMaxAgeListener($selector, null)->onKernelResponse(
+            new ResponseEvent(self::createStub(HttpKernelInterface::class), Request::create('/'), HttpKernelInterface::MAIN_REQUEST, $response),
+        );
+
+        self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        self::assertTrue($response->headers->hasCacheControlDirective('private'));
+        self::assertFalse($response->isCacheable());
     }
 
     /**

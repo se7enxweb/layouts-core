@@ -6,6 +6,7 @@ namespace Netgen\Layouts\Persistence\Exponential;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\TableNotFoundException;
 use Symfony\Component\HttpFoundation\RequestStack;
 
@@ -997,6 +998,12 @@ final class Gateway
             if ($inTransaction) {
                 $this->connection->rollbackSavepoint(self::SAVEPOINT);
             }
+        } catch (DriverException $e) {
+            if ($inTransaction) {
+                $this->connection->rollbackSavepoint(self::SAVEPOINT);
+            }
+
+            throw $e;
         }
 
         if ($inTransaction) {

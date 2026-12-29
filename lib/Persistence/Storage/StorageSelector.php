@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Persistence\Storage;
 
+use Doctrine\DBAL\Exception;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
+use Psr\Log\LoggerInterface;
+
+use function sprintf;
 
 /**
  * Decides which tables hold the layouts of the site.
@@ -16,7 +20,9 @@ use Netgen\Layouts\Persistence\Exponential\Gateway;
  * for the site.
  *
  * The answer is worked out on the first use of layouts in a request, with a single one row query on a site
- * which has its layouts in platform tables.
+ * which has its layouts in platform tables. It is kept for the request, and nothing is asked if the storage is configured.
+ *
+ * If the database does not answer, platform tables are used, as on a site without Exponential.
  */
 final class StorageSelector
 {
@@ -28,9 +34,12 @@ final class StorageSelector
 
     private ?bool $useExponential = null;
 
+    private bool $isUncertain = false;
+
     public function __construct(
         private Gateway $gateway,
         private string $storage = self::STORAGE_AUTO,
+        private ?LoggerInterface $logger = null,
     ) {}
 
     public function useExponential(): bool
@@ -39,7 +48,15 @@ final class StorageSelector
             return $this->storage === self::STORAGE_EXPONENTIAL;
         }
 
-        return $this->useExponential ??= !$this->gateway->hasPlatformLayouts() && $this->gateway->hasSiteLayouts();
+        return $this->useExponential ??= $this->hasOnlyExponentialLayouts();
+    }
+
+    /**
+     * Returns if platform tables are used only because the database did not answer.
+     */
+    public function isUncertain(): bool
+    {
+        return $this->isUncertain;
     }
 
     /**
@@ -48,6 +65,22 @@ final class StorageSelector
     public function reset(): void
     {
         $this->useExponential = null;
+        $this->isUncertain = false;
         $this->gateway->reset();
+    }
+
+    private function hasOnlyExponentialLayouts(): bool
+    {
+        try {
+            return !$this->gateway->hasPlatformLayouts() && $this->gateway->hasSiteLayouts();
+        } catch (Exception $e) {
+            $this->isUncertain = true;
+            $this->logger?->error(
+                sprintf('The tables which hold the layouts could not be found out, so those of the platform are used: %s', $e->getMessage()),
+                ['exception' => $e],
+            );
+
+            return false;
+        }
     }
 }

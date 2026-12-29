@@ -25,7 +25,9 @@ services:
         arguments:
             - "@netgen_layouts.persistence.exponential.gateway"
             - "%netgen_layouts.storage%"
+            - "@?logger"
         tags:
+            - { name: monolog.logger, channel: nglayouts }
             - { name: kernel.reset, method: reset }
 
     netgen_layouts.persistence.storage_capabilities:

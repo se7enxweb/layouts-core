@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Persistence\Storage;
 
+use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 use Netgen\Layouts\Persistence\Handler\LayoutHandlerInterface;
 use Netgen\Layouts\Persistence\Handler\LayoutPublishHandlerInterface;
 use Netgen\Layouts\Persistence\Values\Layout\Layout;
@@ -94,7 +95,14 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
 
     public function createLayout(LayoutCreateStruct $layoutCreateStruct): Layout
     {
-        return $this->handler()->createLayout($layoutCreateStruct);
+        $handler = $this->handler();
+
+        // A layout in empty platform tables would hide all layouts made in Exponential
+        if ($this->storageSelector->isUncertain()) {
+            throw ReadOnlyStorageException::notSaved('the database did not answer which tables hold the layouts of the site, please try again');
+        }
+
+        return $handler->createLayout($layoutCreateStruct);
     }
 
     public function createLayoutTranslation(Layout $layout, string $locale, string $sourceLocale): Layout
