@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Netgen\Bundle\LayoutsAdminBundle\Tests\Controller\API\Exponential;
 
+use Netgen\Bundle\LayoutsAdminBundle\Controller\Admin\Layouts\RestoreVersion;
+use Netgen\Bundle\LayoutsAdminBundle\Controller\Admin\Layouts\Versions;
+use Netgen\Bundle\LayoutsAdminBundle\Controller\Admin\Layouts\ViewVersion;
+use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -13,6 +17,9 @@ use function preg_match_all;
 /**
  * Lists, shows and restores the old versions of a layout stored by Exponential.
  */
+#[CoversClass(RestoreVersion::class)]
+#[CoversClass(Versions::class)]
+#[CoversClass(ViewVersion::class)]
 final class LayoutVersionsTest extends ExponentialApiTestCase
 {
     private const string LAYOUT_ID = 'aaaaaaaa-1111-5111-8000-1111111111aa';

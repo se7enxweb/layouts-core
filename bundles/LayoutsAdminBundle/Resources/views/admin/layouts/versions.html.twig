@@ -55,8 +55,8 @@
                             <tr>
                                 <td>{{ version.version }}</td>
                                 <td>{{ version.name }}</td>
-                                <td>{{ version.published|date|nglayouts_format_datetime }}</td>
-                                <td>{{ version.archived|date|nglayouts_format_datetime }}</td>
+                                <td>{{ version.published|format_datetime }}</td>
+                                <td>{{ version.archived|format_datetime }}</td>
                                 <td>
                                     <div class="nl-versions-actions">
                                         <a href="{{ path('nglayouts_admin_layouts_version_view', {layoutId: layout.id.toString, version: version.version}) }}" class="nl-btn" target="_blank" rel="noopener">{{ 'layouts.layout.versions.view'|trans }}</a>
