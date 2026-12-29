@@ -29,9 +29,9 @@ final class LayoutLoader
     ) {}
 
     /**
-     * Returns the status used by Exponential, or null if the status does not exist there.
+     * Returns the status used by Exponential.
      */
-    public static function getExponentialStatus(Status $status): ?int
+    public static function getExponentialStatus(Status $status): int
     {
         return match ($status) {
             Status::Draft => Gateway::STATUS_DRAFT,
@@ -57,10 +57,6 @@ final class LayoutLoader
     public function loadLayoutData(int|string|Uuid $layoutId, Status $status): ?array
     {
         $exponentialStatus = self::getExponentialStatus($status);
-        if ($exponentialStatus === null) {
-            return null;
-        }
-
         if ($exponentialStatus === Gateway::STATUS_ARCHIVED && !(is_int($layoutId) && LayoutVersionRows::isVersionRowId($layoutId))) {
             // Only the versions of a published layout can be restored
             $publishedRow = $this->loadLayoutData($layoutId, Status::Published);

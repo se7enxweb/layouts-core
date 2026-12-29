@@ -278,7 +278,7 @@ final class LayoutResolverHandler implements LayoutResolverHandlerInterface, Rul
             $this->refuseDescription($ruleUpdateStruct->description);
         }
 
-        if ($ruleUpdateStruct->layoutId !== null && $ruleUpdateStruct->layoutId !== true) {
+        if ($ruleUpdateStruct->layoutId !== null) {
             $layoutId = $ruleUpdateStruct->layoutId === false ? 0 : $this->getLayoutId($ruleUpdateStruct->layoutId);
 
             if ($this->isWaiting($rule->id)) {

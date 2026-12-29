@@ -346,10 +346,6 @@ final class LayoutHandler implements LayoutHandlerInterface, LayoutPublishHandle
 
     public function deleteLayout(int $layoutId, ?Status $status = null): void
     {
-        if ($status !== null && LayoutLoader::getExponentialStatus($status) === null) {
-            return;
-        }
-
         $isPublished = $this->layoutExists($layoutId, Status::Published);
         if ($isPublished && $status !== Status::Draft) {
             throw ReadOnlyStorageException::cannotStore('a published layout can be used by mappings and by other layouts, which are changed when it is deleted there');

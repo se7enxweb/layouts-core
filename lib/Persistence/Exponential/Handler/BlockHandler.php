@@ -264,7 +264,7 @@ final class BlockHandler implements BlockHandlerInterface
             if (
                 $locale !== $storedBlock->mainLocale
                 && $definition !== null
-                && !$this->parameterDenormalizer->isTranslatable($definition, (string) $name)
+                && !$this->parameterDenormalizer->isTranslatable($definition, $name)
                 && $this->parameterDenormalizer->isSame($value, $storedBlock->parameters[$storedBlock->mainLocale][$name] ?? null)
             ) {
                 continue;
@@ -273,7 +273,7 @@ final class BlockHandler implements BlockHandlerInterface
             if (
                 $definition === null ?
                     !$this->parameterDenormalizer->isSame($value, $storedValue) :
-                    $this->parameterDenormalizer->isChanged($definition, (string) $name, $value, $storedValue)
+                    $this->parameterDenormalizer->isChanged($definition, $name, $value, $storedValue)
             ) {
                 $changedValues[$name] = $value;
             }
@@ -446,10 +446,6 @@ final class BlockHandler implements BlockHandlerInterface
     private function findBlock(int|string $blockId, Status $status, array $visitedIds = []): ?Block
     {
         $exponentialStatus = LayoutLoader::getExponentialStatus($status);
-        if ($exponentialStatus === null) {
-            return null;
-        }
-
         $zoneId = is_int($blockId) ?
             ($blockId < 0 ? -$blockId : null) :
             UuidFactory::getId(UuidFactory::TYPE_ZONE, $blockId);
@@ -571,7 +567,7 @@ final class BlockHandler implements BlockHandlerInterface
      */
     private function loadChildRows(Block $block): array
     {
-        $rows = $this->gateway->loadChildBlocks($block->id, (int) LayoutLoader::getExponentialStatus($block->status));
+        $rows = $this->gateway->loadChildBlocks($block->id, LayoutLoader::getExponentialStatus($block->status));
 
         $definition = $this->definitions->getBlockDefinition($block->definitionIdentifier);
         $placeholders = $definition instanceof ContainerDefinitionInterface ? $definition->placeholders : [];
@@ -970,8 +966,8 @@ final class BlockHandler implements BlockHandlerInterface
 
         foreach (array_keys($changedValues) as $name) {
             if (
-                !$this->parameterDenormalizer->isTranslatable($definition, (string) $name)
-                || !$this->identifierMap->isTranslatableInExponential((string) $row['definition_identifier'], (string) $name)
+                !$this->parameterDenormalizer->isTranslatable($definition, $name)
+                || !$this->identifierMap->isTranslatableInExponential((string) $row['definition_identifier'], $name)
             ) {
                 throw ReadOnlyStorageException::cannotStore(sprintf('"%s" is the same in all languages there', $name));
             }

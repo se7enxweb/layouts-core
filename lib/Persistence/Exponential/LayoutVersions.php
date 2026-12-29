@@ -47,7 +47,9 @@ final class LayoutVersions
     /**
      * Identifiers of layouts whose oldest versions are to be removed, with the time at which the layout was created.
      *
-     * @var array<string, int>
+     * An identifier which consists of digits only is a number as the key of an array.
+     *
+     * @var array<int|string, int>
      */
     private array $changedLayouts = [];
 
