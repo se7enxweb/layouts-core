@@ -25,8 +25,7 @@
                 {% endif %}
             </div>
 
-            {# The script of the page needs both controls, so they are hidden and not left out #}
-            <div class="nl-dropdown" data-position="right"{% if not can_reorder and not can_add %} hidden{% endif %}>
+            <div class="nl-dropdown" data-position="right">
                 <button class="nl-more-btn nl-dropdown-toggle">
                     <span class="more">
                         <i class="material-icons">more_horiz</i>
@@ -35,8 +34,13 @@
 
                 <ul class="nl-dropdown-menu main-dropdown">
                     {% block main_controls %}
-                        <li{% if not can_reorder %} hidden{% endif %}><a class="sorting-hide js-sort-start"> {{ 'layout_resolver.reorder_rules'|trans }}</a></li>
-                        <li{% if not can_add %} hidden{% endif %}><a id="add-new-button" class="js-add-rule">{{ 'layout_resolver.add_new_rule'|trans }}</a></li>
+                        {% if can_reorder %}
+                            <li><a class="sorting-hide js-sort-start"> {{ 'layout_resolver.reorder_rules'|trans }}</a></li>
+                        {% endif %}
+
+                        {% if can_add %}
+                            <li><a id="add-new-button" class="js-add-rule">{{ 'layout_resolver.add_new_rule'|trans }}</a></li>
+                        {% endif %}
                     {% endblock %}
                 </ul>
             </div>
