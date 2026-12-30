@@ -6,6 +6,7 @@ namespace Netgen\Layouts\Tests\Core\Service\Exponential;
 
 use Netgen\Layouts\API\Values\Block\Block;
 use Netgen\Layouts\API\Values\Collection\Collection;
+use Netgen\Layouts\API\Values\Collection\Query;
 use Netgen\Layouts\Collection\Item\ItemDefinition;
 use Netgen\Layouts\Collection\QueryType\QueryType;
 use Netgen\Layouts\Collection\Registry\ItemDefinitionRegistry;
@@ -150,7 +151,8 @@ final class LayoutImportTest extends CoreTestCase
     {
         $query = $this->importList(['query' => $this->getFilterData(false, null, null)])->query;
 
-        self::assertFalse($query?->getParameter('filter_by_content_type')->value);
+        self::assertInstanceOf(Query::class, $query);
+        self::assertFalse($query->getParameter('filter_by_content_type')->value);
         self::assertSame(152, $query->getParameter('parent_location_id')->value);
         self::assertNull($this->loadLastQueryParameters()['content_types_filter']);
     }
@@ -159,7 +161,8 @@ final class LayoutImportTest extends CoreTestCase
     {
         $query = $this->importList(['query' => $this->getFilterData(true, ['ng_article'], 'exclude')])->query;
 
-        self::assertTrue($query?->getParameter('filter_by_content_type')->value);
+        self::assertInstanceOf(Query::class, $query);
+        self::assertTrue($query->getParameter('filter_by_content_type')->value);
         self::assertSame(['ng_article'], $query->getParameter('content_types')->value);
         self::assertSame('exclude', $query->getParameter('content_types_filter')->value);
     }
@@ -292,10 +295,18 @@ final class LayoutImportTest extends CoreTestCase
      */
     private function getFilterData(bool $isActive, ?array $contentTypes, ?string $filter): array
     {
-        $data = $this->getQueryData(false, 'known');
-        $data['parameters']['en_GB'] += ['filter_by_content_type' => $isActive, 'content_types' => $contentTypes, 'content_types_filter' => $filter];
-
-        return $data;
+        return [
+            'query_type' => 'ibexa_content_search',
+            'parameters' => [
+                'en_GB' => [
+                    'use_current_location' => false,
+                    'parent_location_id' => 'known',
+                    'filter_by_content_type' => $isActive,
+                    'content_types' => $contentTypes,
+                    'content_types_filter' => $filter,
+                ],
+            ],
+        ];
     }
 
     /**
