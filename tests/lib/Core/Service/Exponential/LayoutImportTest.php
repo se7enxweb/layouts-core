@@ -28,6 +28,10 @@ use Netgen\Layouts\Tests\Persistence\Exponential\TestCaseTrait;
 use Netgen\Layouts\Transfer\EntityHandler\LayoutEntityHandler;
 use PHPUnit\Framework\Attributes\CoversClass;
 
+use function json_decode;
+
+use const JSON_THROW_ON_ERROR;
+
 /**
  * Imports layouts into the storage of Exponential, where the draft of a layout has all languages of the site. These are
  * English and German here.
@@ -135,6 +139,27 @@ final class LayoutImportTest extends CoreTestCase
         self::assertTrue($this->importList(['query' => $this->getQueryData(true, 'unknown')])->hasQuery);
     }
 
+    /**
+     * The file has no values for the parts of a filter which is switched off, also not for the required ones.
+     */
+    public function testQueryWithoutFilter(): void
+    {
+        $query = $this->importList(['query' => $this->getFilterData(false, null, null)])->query;
+
+        self::assertFalse($query?->getParameter('filter_by_content_type')->value);
+        self::assertSame(152, $query->getParameter('parent_location_id')->value);
+        self::assertNull($this->loadLastQueryParameters()['content_types_filter']);
+    }
+
+    public function testQueryWithFilter(): void
+    {
+        $query = $this->importList(['query' => $this->getFilterData(true, ['ng_article'], 'exclude')])->query;
+
+        self::assertTrue($query?->getParameter('filter_by_content_type')->value);
+        self::assertSame(['ng_article'], $query->getParameter('content_types')->value);
+        self::assertSame('exclude', $query->getParameter('content_types_filter')->value);
+    }
+
     protected function createItemDefinitionRegistry(): ItemDefinitionRegistry
     {
         return new ItemDefinitionRegistry(['ibexa_location' => ItemDefinition::fromArray(['valueType' => 'ibexa_location', 'configDefinitions' => []])]);
@@ -175,6 +200,15 @@ final class LayoutImportTest extends CoreTestCase
                                     ['reverse' => true],
                                     false,
                                     ['parent_location_id' => $locationType],
+                                ],
+                                'filter_by_content_type' => [
+                                    new ParameterType\Compound\BooleanType(),
+                                    [],
+                                    false,
+                                    [
+                                        'content_types' => [new ParameterType\ChoiceType(), ['multiple' => true, 'options' => ['Article' => 'ng_article', 'News' => 'ng_news']]],
+                                        'content_types_filter' => [new ParameterType\ChoiceType(), ['options' => ['Include' => 'include', 'Exclude' => 'exclude']], 'include', [], true],
+                                    ],
                                 ],
                             ],
                         ),
@@ -245,6 +279,36 @@ final class LayoutImportTest extends CoreTestCase
     private function getQueryData(bool $useCurrentLocation, string $remoteId): array
     {
         return ['query_type' => 'ibexa_content_search', 'parameters' => ['en_GB' => ['use_current_location' => $useCurrentLocation, 'parent_location_id' => $remoteId]]];
+    }
+
+    /**
+     * @param string[]|null $contentTypes
+     *
+     * @return array<string, mixed>
+     */
+    private function getFilterData(bool $isActive, ?array $contentTypes, ?string $filter): array
+    {
+        $data = $this->getQueryData(false, 'known');
+        $data['parameters']['en_GB'] += ['filter_by_content_type' => $isActive, 'content_types' => $contentTypes, 'content_types_filter' => $filter];
+
+        return $data;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function loadLastQueryParameters(): array
+    {
+        $parameters = json_decode(
+            (string) $this->databaseConnection->fetchOne('SELECT parameters FROM explayouts_collection_query ORDER BY id DESC LIMIT 1'),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+
+        self::assertIsArray($parameters);
+
+        return $parameters;
     }
 
     /**
