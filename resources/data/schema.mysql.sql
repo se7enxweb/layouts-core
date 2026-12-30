@@ -279,6 +279,7 @@ INSERT INTO `nglayouts_migration_versions` VALUES ('Netgen\\Layouts\\Migrations\
 INSERT INTO `nglayouts_migration_versions` VALUES ('Netgen\\Layouts\\Migrations\\Doctrine\\Version010000','2025-12-15 12:00:00',NULL);
 INSERT INTO `nglayouts_migration_versions` VALUES ('Netgen\\Layouts\\Migrations\\Doctrine\\Version010200','2025-12-15 12:00:00',NULL);
 INSERT INTO `nglayouts_migration_versions` VALUES ('Netgen\\Layouts\\Migrations\\Doctrine\\Version010300','2025-12-15 12:00:00',NULL);
+INSERT INTO `nglayouts_migration_versions` VALUES ('Netgen\\Layouts\\Migrations\\Doctrine\\Version010400','2025-12-15 12:00:00',NULL);
 /*!40000 ALTER TABLE `nglayouts_migration_versions` ENABLE KEYS */;
 UNLOCK TABLES;
 

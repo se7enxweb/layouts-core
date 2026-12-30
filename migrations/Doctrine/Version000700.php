@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Migrations\Doctrine;
 
-use Doctrine\DBAL\Platforms\MySQLPlatform;
 use Doctrine\DBAL\Schema\Schema;
-use Doctrine\Migrations\AbstractMigration;
 
 final class Version000700 extends AbstractMigration
 {
     public function up(Schema $schema): void
     {
-        $this->abortIf(!$this->connection->getDatabasePlatform() instanceof MySQLPlatform, 'Migration can only be executed safely on MySQL.');
+        if (!$this->isMySQL()) {
+            $this->useCurrentTables(true);
+
+            return;
+        }
+
+        $this->abortIfCurrentTablesExist();
 
         // ngbm_layout table
 
@@ -229,7 +233,7 @@ final class Version000700 extends AbstractMigration
 
     public function down(Schema $schema): void
     {
-        $this->abortIf(!$this->connection->getDatabasePlatform() instanceof MySQLPlatform, 'Migration can only be executed safely on MySQL.');
+        $this->abortIfNotMySQL();
 
         $this->addSql('DROP TABLE IF EXISTS ngbm_block_collection');
         $this->addSql('DROP TABLE IF EXISTS ngbm_collection_item');
