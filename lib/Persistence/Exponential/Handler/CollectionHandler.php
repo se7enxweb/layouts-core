@@ -1075,7 +1075,7 @@ final class CollectionHandler implements CollectionHandlerInterface
                 if ($mappedLocation !== null) {
                     throw ReadOnlyStorageException::notSaved(
                         sprintf(
-                            'the location with the ID %d cannot be used in "%s", because the settings of Exponential Layouts use this ID for the location "%s" (NexusNodeMap in explayouts.ini, netgen_layouts.exponential.location_map here)',
+                            'the location with the ID %d cannot be used in "%s", because the settings of Exponential Layouts use this ID for the location "%s" (NexusNodeMap in explayouts.ini, netgen_layouts.exponential.location_map here). If the site has no such location, set the ID to itself in both settings',
                             $value,
                             $name,
                             $mappedLocation,
