@@ -292,3 +292,28 @@ CREATE TABLE `nglayouts_rule_condition_rule_group` (
   FOREIGN KEY (`rule_group_id`, `rule_group_status`)
     REFERENCES `nglayouts_rule_group` (`id`, `status`)
 );
+
+CREATE INDEX `idx_ngl_layout_name` ON `nglayouts_layout` (`name`);
+CREATE INDEX `idx_ngl_layout_type` ON `nglayouts_layout` (`type`);
+CREATE INDEX `idx_ngl_layout_shared` ON `nglayouts_layout` (`shared`);
+CREATE INDEX `idx_ngl_block_layout` ON `nglayouts_block` (`layout_id`, `status`);
+CREATE INDEX `idx_ngl_parent_block` ON `nglayouts_block` (`parent_id`, `placeholder`, `status`);
+CREATE INDEX `idx_ngl_zone_layout` ON `nglayouts_zone` (`layout_id`, `status`);
+CREATE INDEX `idx_ngl_root_block` ON `nglayouts_zone` (`root_block_id`, `status`);
+CREATE INDEX `idx_ngl_linked_zone` ON `nglayouts_zone` (`linked_layout_uuid`, `linked_zone_identifier`);
+CREATE INDEX `idx_ngl_collection_item_collection` ON `nglayouts_collection_item` (`collection_id`, `status`);
+CREATE INDEX `idx_ngl_collection_query_collection` ON `nglayouts_collection_query` (`collection_id`, `status`);
+CREATE INDEX `idx_ngl_collection_slot_collection` ON `nglayouts_collection_slot` (`collection_id`, `status`);
+CREATE INDEX `idx_ngl_collection_slot_position` ON `nglayouts_collection_slot` (`collection_id`, `position`);
+CREATE INDEX `idx_ngl_block_collection_block` ON `nglayouts_block_collection` (`block_id`, `block_status`);
+CREATE INDEX `idx_ngl_block_collection_collection` ON `nglayouts_block_collection` (`collection_id`, `collection_status`);
+CREATE INDEX `idx_ngl_role_identifier` ON `nglayouts_role` (`identifier`);
+CREATE INDEX `idx_ngl_role_policy_role` ON `nglayouts_role_policy` (`role_id`, `status`);
+CREATE INDEX `idx_ngl_policy_component` ON `nglayouts_role_policy` (`component`);
+CREATE INDEX `idx_ngl_policy_component_permission` ON `nglayouts_role_policy` (`component`, `permission`);
+CREATE INDEX `idx_ngl_related_layout` ON `nglayouts_rule` (`layout_uuid`);
+CREATE INDEX `idx_ngl_rule_target_rule` ON `nglayouts_rule_target` (`rule_id`, `status`);
+CREATE INDEX `idx_ngl_target_type` ON `nglayouts_rule_target` (`type`);
+CREATE INDEX `idx_ngl_parent_rule_group` ON `nglayouts_rule_group` (`parent_id`);
+CREATE INDEX `idx_ngl_condition_rule_rule` ON `nglayouts_rule_condition_rule` (`rule_id`, `rule_status`);
+CREATE INDEX `idx_ngl_condition_rule_group_group` ON `nglayouts_rule_condition_rule_group` (`rule_group_id`, `rule_group_status`);

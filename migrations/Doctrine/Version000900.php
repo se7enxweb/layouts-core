@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Migrations\Doctrine;
 
-use Doctrine\DBAL\Platforms\MySQLPlatform;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Types\Types;
-use Doctrine\Migrations\AbstractMigration;
 use Netgen\Layouts\Exception\RuntimeException;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Output\ConsoleOutput;
@@ -18,7 +16,13 @@ final class Version000900 extends AbstractMigration
 {
     public function up(Schema $schema): void
     {
-        $this->abortIf(!$this->connection->getDatabasePlatform() instanceof MySQLPlatform, 'Migration can only be executed safely on MySQL.');
+        if (!$this->isMySQL()) {
+            $this->useCurrentTables();
+
+            return;
+        }
+
+        $this->abortIfCurrentTablesExist();
 
         $defaultLocale = '';
         if ($this->hasLayouts()) {
@@ -121,7 +125,7 @@ final class Version000900 extends AbstractMigration
 
     public function down(Schema $schema): void
     {
-        $this->abortIf(!$this->connection->getDatabasePlatform() instanceof MySQLPlatform, 'Migration can only be executed safely on MySQL.');
+        $this->abortIfNotMySQL();
 
         // Collection query table
 
