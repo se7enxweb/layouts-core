@@ -31,6 +31,7 @@ final class StorageCapabilitiesTest extends TestCase
         $capabilities = $this->createCapabilities(StorageSelector::STORAGE_PLATFORM);
 
         self::assertFalse($capabilities->isLimited());
+        self::assertTrue($capabilities->supportsGivenMappingUuid());
         self::assertTrue($capabilities->supports('nglayouts:block:add'));
         self::assertTrue($capabilities->supports('nglayouts:mapping:edit'));
         self::assertTrue($capabilities->supports('nglayouts:layout:edit_description'));
@@ -45,6 +46,7 @@ final class StorageCapabilitiesTest extends TestCase
         $capabilities = $this->createCapabilities(StorageSelector::STORAGE_EXPONENTIAL);
 
         self::assertTrue($capabilities->isLimited());
+        self::assertFalse($capabilities->supportsGivenMappingUuid());
         self::assertSame($isSupported, $capabilities->supports($change));
     }
 

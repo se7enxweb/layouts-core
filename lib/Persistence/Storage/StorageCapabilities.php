@@ -98,6 +98,14 @@ final class StorageCapabilities
         return !$this->isLimited() || ($this->identifierMap !== null && $this->identifierMap->getNewConditionType($conditionType) !== null);
     }
 
+    /**
+     * Returns if a new mapping can have a given UUID. Exponential numbers its mappings, and the UUID comes from the number.
+     */
+    public function supportsGivenMappingUuid(): bool
+    {
+        return !$this->isLimited();
+    }
+
     public function supports(string $change): bool
     {
         // These depend on the version of the extension

@@ -10,6 +10,7 @@ use Netgen\Layouts\API\Values\LayoutResolver\Rule;
 use Netgen\Layouts\API\Values\LayoutResolver\TargetCreateStruct;
 use Netgen\Layouts\Layout\Resolver\Registry\ConditionTypeRegistry;
 use Netgen\Layouts\Layout\Resolver\Registry\TargetTypeRegistry;
+use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
 use Netgen\Layouts\Transfer\EntityHandlerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -19,6 +20,7 @@ final class RuleEntityHandler implements EntityHandlerInterface
         private LayoutResolverService $layoutResolverService,
         private TargetTypeRegistry $targetTypeRegistry,
         private ConditionTypeRegistry $conditionTypeRegistry,
+        private ?StorageCapabilities $storageCapabilities = null,
     ) {}
 
     public function loadEntity(Uuid $uuid): Rule
@@ -49,7 +51,7 @@ final class RuleEntityHandler implements EntityHandlerInterface
             Uuid::fromString($data['layout_id']) :
             null;
 
-        if ($keepUuid) {
+        if ($keepUuid && ($this->storageCapabilities === null || $this->storageCapabilities->supportsGivenMappingUuid())) {
             $createStruct->uuid = Uuid::fromString($data['id']);
         }
 
