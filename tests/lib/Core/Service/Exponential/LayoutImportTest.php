@@ -111,12 +111,16 @@ final class LayoutImportTest extends CoreTestCase
         $this->importList(['items' => [$this->getItemData(0, 'known'), $this->getItemData(1, 'unknown')]]);
     }
 
-    public function testItemWithoutContentInTheFileIsRefused(): void
+    /**
+     * The site from which the file comes did not have the content any more, and did not show the item.
+     */
+    public function testItemWithoutContentInTheFileIsLeftOut(): void
     {
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('There is no content in the file for the item "item-3" of a list, at position 3');
+        $collection = $this->importList(['items' => [$this->getItemData(0, 'known'), $this->getItemData(3, null)], 'query' => $this->getQueryData(false, 'known')]);
 
-        $this->importList(['items' => [$this->getItemData(3, null)]]);
+        self::assertCount(1, $collection->items);
+        self::assertSame(152, $collection->getItem(0)?->value);
+        self::assertTrue($collection->hasQuery);
     }
 
     public function testQuery(): void

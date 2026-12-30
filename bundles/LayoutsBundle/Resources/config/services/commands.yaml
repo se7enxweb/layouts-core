@@ -10,5 +10,6 @@ services:
         class: Netgen\Bundle\LayoutsBundle\Command\ImportCommand
         arguments:
             - "@netgen_layouts.transfer.importer"
+            - "@netgen_layouts.persistence.storage_capabilities"
         tags:
             - { name: console.command, command: nglayouts:import }

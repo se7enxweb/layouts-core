@@ -441,6 +441,11 @@ final class LayoutEntityHandler implements EntityHandlerInterface
     private function createItems(Collection $collection, array $collectionItemsData): void
     {
         foreach ($collectionItemsData as $collectionItemData) {
+            // The content was already missing on the site from which the file comes. Such item is never shown.
+            if ($collectionItemData['value'] === null && $this->storageCapabilities?->supportsMissingContent() === false) {
+                continue;
+            }
+
             $itemDefinition = $this->itemDefinitionRegistry->getItemDefinition($collectionItemData['value_type']);
 
             $item = $this->getItem($collectionItemData['value'], $collectionItemData['value_type']);
@@ -507,12 +512,14 @@ final class LayoutEntityHandler implements EntityHandlerInterface
             return;
         }
 
-        $item = sprintf('the item "%s" of a list, at position %d', $itemData['id'] ?? '', $itemData['position']);
-
         throw new RuntimeException(
-            $itemData['value'] === null ?
-                sprintf('There is no content in the file for %s. Exponential Layouts has no items without content, so remove it from the file or enter the remote ID of a content', $item) :
-                sprintf('The site does not have the content with the remote ID "%s" (%s) for %s', $itemData['value'], $itemData['value_type'], $item),
+            sprintf(
+                'The site does not have the content with the remote ID "%s" (%s) for the item "%s" of a list, at position %d',
+                $itemData['value'],
+                $itemData['value_type'],
+                $itemData['id'] ?? '',
+                $itemData['position'],
+            ),
         );
     }
 
