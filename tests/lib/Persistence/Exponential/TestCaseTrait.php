@@ -171,8 +171,40 @@ trait TestCaseTrait
             $this->databaseConnection->executeStatement('DROP TABLE IF EXISTS ' . $tableName);
         }
 
-        $this->databaseConnection->executeStatement('DROP TABLE IF EXISTS explayouts_layout_version');
+        foreach (['explayouts_layout_version', 'ibexa_content', 'ibexa_content_tree', 'ibexa_content_language', 'ibexa_site_data'] as $tableName) {
+            $this->databaseConnection->executeStatement('DROP TABLE IF EXISTS ' . $tableName);
+        }
+
         $this->closeDatabase();
+    }
+
+    /**
+     * Creates the tables of the platform since version 5 which Exponential has under another name, with the same rows. The
+     * columns are those which are used here, and some more which need no value.
+     */
+    private function createPlatformTables(): void
+    {
+        $statements = [
+            'CREATE TABLE ibexa_content (id INTEGER NOT NULL PRIMARY KEY, content_type_id INTEGER DEFAULT 0 NOT NULL, name VARCHAR(255) DEFAULT NULL, remote_id VARCHAR(100) DEFAULT NULL)',
+            "CREATE TABLE ibexa_content_tree (node_id INTEGER NOT NULL PRIMARY KEY, contentobject_id INTEGER DEFAULT NULL, main_node_id INTEGER DEFAULT NULL, path_string VARCHAR(255) DEFAULT '' NOT NULL, remote_id VARCHAR(100) DEFAULT '' NOT NULL)",
+            "CREATE TABLE ibexa_content_language (id BIGINT DEFAULT 0 NOT NULL PRIMARY KEY, disabled INTEGER DEFAULT 0 NOT NULL, locale VARCHAR(20) DEFAULT '' NOT NULL, name VARCHAR(255) DEFAULT '' NOT NULL)",
+            "CREATE TABLE ibexa_site_data (name VARCHAR(60) DEFAULT '' NOT NULL PRIMARY KEY, value TEXT NOT NULL)",
+            'INSERT INTO ibexa_content (id, remote_id) SELECT id, remote_id FROM ezcontentobject',
+            'INSERT INTO ibexa_content_tree (node_id, contentobject_id, main_node_id, remote_id) SELECT node_id, contentobject_id, main_node_id, remote_id FROM ezcontentobject_tree',
+            'INSERT INTO ibexa_content_language (id, disabled, locale, name) SELECT id, disabled, locale, name FROM ezcontent_language',
+            'INSERT INTO ibexa_site_data (name, value) SELECT name, value FROM ezsite_data',
+        ];
+
+        foreach ($statements as $statement) {
+            $this->databaseConnection->executeStatement($statement);
+        }
+    }
+
+    private function dropTablesWithExponentialNames(): void
+    {
+        foreach (['ezcontentobject', 'ezcontentobject_tree', 'ezcontent_language', 'ezsite_data', 'ezpending_actions'] as $tableName) {
+            $this->databaseConnection->executeStatement('DROP TABLE ' . $tableName);
+        }
     }
 
     /**

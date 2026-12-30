@@ -15,6 +15,8 @@ final class ExponentialStoragePassTest extends AbstractContainerBuilderTestCase
 {
     private const string SERVICE_NAME = 'netgen_layouts.persistence.exponential.locale_mapper';
 
+    private const string TABLE_NAMES = 'netgen_layouts.persistence.exponential.table_names';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -39,6 +41,25 @@ final class ExponentialStoragePassTest extends AbstractContainerBuilderTestCase
         $this->compile();
 
         $this->assertContainerBuilderHasServiceDefinitionWithArgument(self::SERVICE_NAME, 2, []);
+    }
+
+    public function testProcessWithNamesOfTables(): void
+    {
+        $this->setDefinition(self::TABLE_NAMES, (new Definition(null, [null, null]))->setPublic(true));
+        $this->setParameter('ibexa.shared_database.exponential_names', true);
+
+        $this->compile();
+
+        $this->assertContainerBuilderHasServiceDefinitionWithArgument(self::TABLE_NAMES, 1, '%ibexa.shared_database.exponential_names%');
+    }
+
+    public function testProcessWithoutNamesOfTables(): void
+    {
+        $this->setDefinition(self::TABLE_NAMES, (new Definition(null, [null, null]))->setPublic(true));
+
+        $this->compile();
+
+        $this->assertContainerBuilderHasServiceDefinitionWithArgument(self::TABLE_NAMES, 1, null);
     }
 
     public function testProcessWithEmptyContainer(): void

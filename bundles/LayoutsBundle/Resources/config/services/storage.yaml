@@ -85,6 +85,16 @@ services:
             - "@netgen_layouts.persistence.exponential.row_storage"
             - "@netgen_layouts.persistence.exponential.layout_type_filter"
             - "@request_stack"
+            - "@netgen_layouts.persistence.exponential.table_names"
+
+    netgen_layouts.persistence.exponential.table_names:
+        class: Netgen\Layouts\Persistence\Exponential\TableNames
+        arguments:
+            - "@netgen_layouts.persistence.exponential.row_storage"
+            - ~
+            - "@?logger"
+        tags:
+            - { name: monolog.logger, channel: nglayouts }
 
     # The registries are loaded when needed, since some of the definitions depend on services which use the handlers
     netgen_layouts.persistence.exponential.registries:

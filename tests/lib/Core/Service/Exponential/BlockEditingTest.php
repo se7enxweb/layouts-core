@@ -508,11 +508,15 @@ final class BlockEditingTest extends CoreTestCase
      */
     private function addColumns(): void
     {
-        foreach (['explayouts_block' => ['config', 'always_available', 'translatable'], 'explayouts_collection_item' => ['view_type', 'config']] as $table => $columns) {
-            foreach ($columns as $column) {
-                $this->databaseConnection->executeStatement(
-                    sprintf('ALTER TABLE %s ADD COLUMN %s %s', $table, $column, in_array($column, ['always_available', 'translatable'], true) ? 'INT DEFAULT 1' : 'TEXT'),
-                );
+        // As Exponential declares them: only the config can be without a value
+        $newColumns = [
+            'explayouts_block' => ['config' => 'TEXT', 'always_available' => 'INT DEFAULT 1 NOT NULL', 'translatable' => 'INT DEFAULT 1 NOT NULL'],
+            'explayouts_collection_item' => ['view_type' => "VARCHAR(255) DEFAULT '' NOT NULL", 'config' => 'TEXT'],
+        ];
+
+        foreach ($newColumns as $table => $columns) {
+            foreach ($columns as $column => $type) {
+                $this->databaseConnection->executeStatement(sprintf('ALTER TABLE %s ADD COLUMN %s %s', $table, $column, $type));
             }
         }
 
