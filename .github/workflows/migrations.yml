@@ -57,8 +57,8 @@ jobs:
       matrix:
         include:
           - { db: 'sqlite', dbal: '^4.4' }
-          - { db: 'sqlite', dbal: '^3.10' }
-          - { db: 'postgres:14', dbal: '^3.10' }
+          - { db: 'sqlite', dbal: '^3.10', symfony: '~7.4.0' }
+          - { db: 'postgres:14', dbal: '^3.10', symfony: '~7.4.0' }
           - { db: 'postgres:16', dbal: '^4.4' }
           - { db: 'mysql:8.4', dbal: '^4.4' }
           - { db: 'mariadb:lts', dbal: '^4.4' }
@@ -87,7 +87,8 @@ jobs:
       - run: composer global config --no-plugins allow-plugins.symfony/flex true
       - run: composer global require --no-scripts symfony/flex
 
-      - run: composer config extra.symfony.require ~8.1.0
+      # Symfony 8.1 does not work with DBAL 3
+      - run: composer config extra.symfony.require ${{ matrix.symfony || '~8.1.0' }}
       - run: composer require --no-update "doctrine/dbal:${{ matrix.dbal }}"
 
       - uses: ramsey/composer-install@v3
