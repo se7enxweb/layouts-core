@@ -72,7 +72,9 @@ use function array_fill_keys;
 use function array_keys;
 use function array_map;
 use function count;
+use function getenv;
 use function is_array;
+use function is_string;
 use function str_starts_with;
 
 trait TestCaseTrait
@@ -115,7 +117,7 @@ trait TestCaseTrait
             $this->executeStatements('setval', __DIR__ . '/../../../_fixtures/exponential/schema');
         }
 
-        $this->rowStorage = new SqlRowStorage($this->databaseConnection);
+        $this->rowStorage = $this->createRowStorage();
         $this->gateway = new Gateway($this->rowStorage, new LayoutTypeFilter(['admin_', 'mail_']));
         $this->definitions = $this->createDefinitions();
         $this->identifierMap = new IdentifierMap($this->definitions);
@@ -132,6 +134,23 @@ trait TestCaseTrait
         $this->layoutVersions = new LayoutVersions($this->rowStorage, $this->gateway);
         $this->layoutWriter = new LayoutWriter($this->rowStorage, $this->gateway, $this->changeNotifier, $this->layoutVersions);
         $this->blockSettings = new BlockSettings($this->gateway);
+    }
+
+    /**
+     * Another package can run these tests with a row storage of its own. The environment variable has the name of the
+     * class, which gets the connection.
+     */
+    private function createRowStorage(): RowStorageInterface
+    {
+        $className = getenv('EXPONENTIAL_ROW_STORAGE');
+        if (!is_string($className) || $className === '') {
+            return new SqlRowStorage($this->databaseConnection);
+        }
+
+        $rowStorage = new $className($this->databaseConnection);
+        self::assertInstanceOf(RowStorageInterface::class, $rowStorage);
+
+        return $rowStorage;
     }
 
     /**
