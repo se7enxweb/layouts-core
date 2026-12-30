@@ -56,6 +56,20 @@ final class SqlRowStorageTest extends TestCase
         self::assertSame(['a_1', 'ab1'], $this->findActions(['action' => ['prefix' => 'a_']], ['action' => 'ASC']));
     }
 
+    public function testNullFindsRowsWithoutValue(): void
+    {
+        $this->rowStorage->update('ezpending_actions', ['action' => ['in' => ['a_1', 'b']]], ['param' => null]);
+
+        self::assertSame(['a_1', 'b'], $this->findActions(['param' => null], ['action' => 'ASC']));
+        self::assertSame(['b'], $this->findActions(['param' => null, 'created' => 2]));
+
+        $this->rowStorage->update('ezpending_actions', ['param' => null, 'created' => 2], ['param' => '7']);
+        self::assertSame(['b'], $this->findActions(['param' => '7']));
+
+        $this->rowStorage->delete('ezpending_actions', ['param' => null]);
+        self::assertSame(['ab1', 'b'], $this->findActions([], ['action' => 'ASC']));
+    }
+
     public function testFindSomeColumns(): void
     {
         $row = $this->rowStorage->find('ezpending_actions', ['action' => 'b'], [], null, ['action'])[0];

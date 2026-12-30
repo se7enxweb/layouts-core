@@ -10,7 +10,8 @@ use Closure;
  * Rows of the tables of Exponential, in the database in which Exponential keeps them.
  *
  * Conditions are a list of columns which all have to match. The condition of a column is the value, or an operator with
- * its value: ['in' => [1, 2]], ['lt' => 5] or ['prefix' => 'text']. The order is a list of columns with ASC or DESC.
+ * its value: ['in' => [1, 2]], ['lt' => 5] or ['prefix' => 'text']. The value null finds the rows without a value.
+ * The order is a list of columns with ASC or DESC.
  *
  * @internal
  */

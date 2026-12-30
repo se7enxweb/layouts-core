@@ -198,6 +198,12 @@ final class SqlRowStorage implements RowStorageInterface
         $types = [];
 
         foreach ($conditions as $column => $condition) {
+            if ($condition === null) {
+                $expressions[] = $column . ' IS NULL';
+
+                continue;
+            }
+
             foreach (is_array($condition) ? $condition : ['eq' => $condition] as $operator => $value) {
                 $expressions[] = $column . match ($operator) {
                     'eq' => ' = ?',
