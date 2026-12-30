@@ -16,7 +16,6 @@ use RuntimeException;
 
 use function array_column;
 use function array_map;
-use function count;
 use function strval;
 
 #[CoversClass(SqlRowStorage::class)]
@@ -145,7 +144,7 @@ final class SqlRowStorageTest extends TestCase
                 self::assertNull($this->rowStorage->readIfTableExists(fn (): array => $this->rowStorage->find('no_such_table')));
 
                 $rows = $this->rowStorage->readIfTableExists(fn (): array => $this->rowStorage->find('ezpending_actions'));
-                self::assertSame(2, count($rows ?? []));
+                self::assertCount(2, $rows ?? []);
             },
         );
 
