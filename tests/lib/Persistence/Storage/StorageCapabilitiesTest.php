@@ -102,6 +102,8 @@ final class StorageCapabilitiesTest extends TestCase
         self::assertFalse($capabilities->supportsQueryParameter('content_by_topic', 'query_type'));
         self::assertTrue($capabilities->supportsItemType('ibexa_location'));
         self::assertFalse($capabilities->supportsItemType('ibexa_content'));
+        self::assertFalse($capabilities->supportsMissingContent());
+        self::assertTrue($this->createCapabilities(StorageSelector::STORAGE_PLATFORM)->supportsMissingContent());
     }
 
     public function testMappingsOfExponential(): void

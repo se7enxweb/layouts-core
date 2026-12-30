@@ -34,6 +34,7 @@ final class ParameterDenormalizer
     private const array SCALAR_TYPES = [
         'choice',
         'email',
+        'hidden',
         'html',
         'ibexa_content',
         'ibexa_location',

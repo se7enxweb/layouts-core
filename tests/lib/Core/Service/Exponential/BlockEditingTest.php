@@ -6,6 +6,7 @@ namespace Netgen\Layouts\Tests\Core\Service\Exponential;
 
 use Netgen\Layouts\API\Values\Block\Block;
 use Netgen\Layouts\API\Values\Block\BlockCreateStruct;
+use Netgen\Layouts\API\Values\Block\BlockUpdateStruct;
 use Netgen\Layouts\API\Values\Collection\CollectionCreateStruct;
 use Netgen\Layouts\API\Values\Layout\Layout;
 use Netgen\Layouts\API\Values\Layout\Zone;
@@ -148,6 +149,43 @@ final class BlockEditingTest extends CoreTestCase
         yield 'container' => ['two_columns', 'two_columns_33_66', 'two_columns'];
 
         yield 'view type which can be a block of its own' => ['gallery', 'slider', 'gallery'];
+    }
+
+    /**
+     * Nobody sees a hidden value in the forms, so nobody would notice that it is lost.
+     */
+    public function testHiddenValueIsKept(): void
+    {
+        $struct = $this->createStruct('ibexa_component_hero', 'hero_style_2');
+        $struct->setParameterValue('content_type_identifier', 'ng_component_hero');
+        $struct->setParameterValue('content', 205);
+        $block = $this->blockService->createBlockInZone($struct, $this->getZone('main'), 0);
+        self::assertSame('ng_component_hero', $block->getParameter('content_type_identifier')->value);
+        self::assertSame(['content' => '205', 'content_type_identifier' => 'ng_component_hero'], $this->getParameters($this->getRow('New')));
+
+        // Edited here: the form sends all values, or only the one which is changed
+        $block = $this->getBlock('New');
+        $struct = $this->blockService->newBlockUpdateStruct('en_GB', $block);
+        $struct->setParameterValue('content', 293);
+        $this->blockService->updateBlock($block, $struct);
+
+        $struct = new BlockUpdateStruct();
+        $struct->locale = 'en_GB';
+        $struct->setParameterValue('content', 205);
+        $this->blockService->updateBlock($this->getBlock('New'), $struct);
+        self::assertSame(['content' => '205', 'content_type_identifier' => 'ng_component_hero'], $this->getParameters($this->getRow('New')));
+
+        $this->publish();
+        self::assertSame(['content' => '205', 'content_type_identifier' => 'ng_component_hero'], $this->getParameters($this->getRow('New')));
+
+        // Edited in Exponential, which only writes the row of the changed value
+        $this->databaseConnection->update('explayouts_block_parameter', ['value' => '293'], ['block_id' => (int) $this->getRow('New')['id'], 'name' => 'content']);
+        $this->gateway->reset();
+
+        $this->draft = $this->layoutService->createDraft($this->layoutService->loadLayout(Uuid::fromString(self::LANDING_PAGE_UUID)), true);
+        $block = $this->getBlock('New');
+        self::assertSame(293, $block->getParameter('content')->value);
+        self::assertSame('ng_component_hero', $block->getParameter('content_type_identifier')->value);
     }
 
     public function testNewListHasAnEmptyCollection(): void

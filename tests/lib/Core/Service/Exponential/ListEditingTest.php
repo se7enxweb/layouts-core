@@ -201,7 +201,10 @@ final class ListEditingTest extends CoreTestCase
         self::assertSame(97, $this->getQuery('Block 205')->getParameter('parent_location_id')->value);
 
         // This ID stands for another location
-        $this->assertRefused(fn () => $this->updateQuery('Block 205', ['parent_location_id' => 190]), 'the value of "parent_location_id" cannot be stored');
+        $this->assertRefused(
+            fn () => $this->updateQuery('Block 205', ['parent_location_id' => 190]),
+            'the location with the ID 190 cannot be used in "parent_location_id", because the settings of Exponential Layouts use this ID for the location "media-n-744"',
+        );
     }
 
     public function testSavingAnUnchangedQueryStoresNothing(): void

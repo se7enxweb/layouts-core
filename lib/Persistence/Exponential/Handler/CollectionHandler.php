@@ -1061,6 +1061,18 @@ final class CollectionHandler implements CollectionHandlerInterface
 
         foreach ($values as $name => $value) {
             if (!$this->isSame($value, $query->parameters[$query->mainLocale][$name] ?? null)) {
+                $mappedLocation = $name === 'parent_location_id' && is_numeric($value) ? $this->referenceResolver->getMappedLocation((int) $value) : null;
+                if ($mappedLocation !== null) {
+                    throw ReadOnlyStorageException::notSaved(
+                        sprintf(
+                            'the location with the ID %d cannot be used in "%s", because the settings of Exponential Layouts use this ID for the location "%s" (NexusNodeMap in explayouts.ini, netgen_layouts.exponential.location_map here)',
+                            $value,
+                            $name,
+                            $mappedLocation,
+                        ),
+                    );
+                }
+
                 throw ReadOnlyStorageException::cannotStore(sprintf('the value of "%s" cannot be stored without changing it', $name));
             }
         }

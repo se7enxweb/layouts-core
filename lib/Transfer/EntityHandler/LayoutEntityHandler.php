@@ -11,6 +11,7 @@ use Netgen\Layouts\API\Values\Block\Block;
 use Netgen\Layouts\API\Values\Block\BlockCreateStruct;
 use Netgen\Layouts\API\Values\Collection\Collection;
 use Netgen\Layouts\API\Values\Collection\Query;
+use Netgen\Layouts\API\Values\Collection\QueryCreateStruct;
 use Netgen\Layouts\API\Values\Config\ConfigAwareStruct;
 use Netgen\Layouts\API\Values\Config\ConfigStruct;
 use Netgen\Layouts\API\Values\Layout\Layout;
@@ -25,6 +26,8 @@ use Netgen\Layouts\Item\CmsItemInterface;
 use Netgen\Layouts\Item\CmsItemLoaderInterface;
 use Netgen\Layouts\Item\NullCmsItem;
 use Netgen\Layouts\Layout\Registry\LayoutTypeRegistry;
+use Netgen\Layouts\Parameters\ParameterDefinitionCollectionInterface;
+use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
 use Netgen\Layouts\Transfer\EntityHandlerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -34,6 +37,7 @@ use function array_keys;
 use function date;
 use function in_array;
 use function is_array;
+use function is_string;
 use function sprintf;
 
 final class LayoutEntityHandler implements EntityHandlerInterface
@@ -47,6 +51,7 @@ final class LayoutEntityHandler implements EntityHandlerInterface
         private ItemDefinitionRegistry $itemDefinitionRegistry,
         private QueryTypeRegistry $queryTypeRegistry,
         private CmsItemLoaderInterface $cmsItemLoader,
+        private ?StorageCapabilities $storageCapabilities = null,
     ) {}
 
     public function loadEntity(Uuid $uuid): Layout
@@ -368,7 +373,9 @@ final class LayoutEntityHandler implements EntityHandlerInterface
 
                 $queryType = $this->queryTypeRegistry->getQueryType($collectionData['query']['query_type']);
                 $queryCreateStruct = $this->collectionService->newQueryCreateStruct($queryType);
-                $queryCreateStruct->fillParametersFromHash($collectionData['query']['parameters'][$collectionData['main_locale']], true);
+                $queryParameters = $collectionData['query']['parameters'][$collectionData['main_locale']];
+                $queryCreateStruct->fillParametersFromHash($queryParameters, true);
+                $this->refuseMissingContent($queryType, $queryCreateStruct, $queryParameters);
             }
 
             $collectionCreateStruct = $this->collectionService->newCollectionCreateStruct($queryCreateStruct);
@@ -437,6 +444,9 @@ final class LayoutEntityHandler implements EntityHandlerInterface
             $itemDefinition = $this->itemDefinitionRegistry->getItemDefinition($collectionItemData['value_type']);
 
             $item = $this->getItem($collectionItemData['value'], $collectionItemData['value_type']);
+            if ($item instanceof NullCmsItem) {
+                $this->refuseMissingItem($collectionItemData);
+            }
 
             $itemCreateStruct = $this->collectionService->newItemCreateStruct(
                 $itemDefinition,
@@ -453,6 +463,57 @@ final class LayoutEntityHandler implements EntityHandlerInterface
 
             $this->collectionService->addItem($collection, $itemCreateStruct, $collectionItemData['position']);
         }
+    }
+
+    /**
+     * Without the content to which it refers, a query would find something else or nothing.
+     *
+     * @param array<string, mixed> $values
+     *
+     * @throws \Netgen\Layouts\Exception\RuntimeException If the site does not have the content, and the storage needs it
+     */
+    private function refuseMissingContent(ParameterDefinitionCollectionInterface $definitions, QueryCreateStruct $queryCreateStruct, array $values): void
+    {
+        if ($this->storageCapabilities?->supportsMissingContent() ?? true) {
+            return;
+        }
+
+        foreach ($definitions->parameterDefinitions as $name => $definition) {
+            $value = $values[$name] ?? null;
+            $importedValue = $queryCreateStruct->getParameterValue($name);
+
+            if (is_string($value) && $value !== '' && $importedValue === null) {
+                throw new RuntimeException(
+                    sprintf('The site does not have the content with the remote ID "%s", which a query uses in "%s"', $value, $name),
+                );
+            }
+
+            // The parameters in a group are only used if the group is active
+            $isReversed = $definition->hasOption('reverse') && $definition->getOption('reverse') === true;
+            if ($definition->isCompound && (bool) $importedValue !== $isReversed) {
+                $this->refuseMissingContent($definition, $queryCreateStruct, $values);
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $itemData
+     *
+     * @throws \Netgen\Layouts\Exception\RuntimeException If the storage does not have items without content
+     */
+    private function refuseMissingItem(array $itemData): void
+    {
+        if ($this->storageCapabilities?->supportsMissingContent() ?? true) {
+            return;
+        }
+
+        $item = sprintf('the item "%s" of a list, at position %d', $itemData['id'] ?? '', $itemData['position']);
+
+        throw new RuntimeException(
+            $itemData['value'] === null ?
+                sprintf('There is no content in the file for %s. Exponential Layouts has no items without content, so remove it from the file or enter the remote ID of a content', $item) :
+                sprintf('The site does not have the content with the remote ID "%s" (%s) for %s', $itemData['value'], $itemData['value_type'], $item),
+        );
     }
 
     /**

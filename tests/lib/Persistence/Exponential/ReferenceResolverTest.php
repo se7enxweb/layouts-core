@@ -34,6 +34,13 @@ final class ReferenceResolverTest extends TestCase
         self::assertNull($this->referenceResolver->resolveLocationId(0));
     }
 
+    public function testMappedLocations(): void
+    {
+        self::assertSame('media-n-744', $this->referenceResolver->getMappedLocation(190));
+        self::assertSame('152', $this->referenceResolver->getMappedLocation(721));
+        self::assertNull($this->referenceResolver->getMappedLocation(97));
+    }
+
     public function testComponentContent(): void
     {
         self::assertSame(205, $this->referenceResolver->resolveComponentContentId(757));
