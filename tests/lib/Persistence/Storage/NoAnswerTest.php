@@ -10,6 +10,7 @@ use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter;
+use Netgen\Layouts\Persistence\Exponential\SqlRowStorage;
 use Netgen\Layouts\Persistence\Handler\LayoutHandlerInterface;
 use Netgen\Layouts\Persistence\Storage\LayoutHandler;
 use Netgen\Layouts\Persistence\Storage\StorageSelector;
@@ -64,6 +65,6 @@ final class NoAnswerTest extends TestCase
         $connection->method('getDatabasePlatform')->willReturn(new SQLitePlatform());
         $connection->expects(self::once())->method('executeQuery')->willThrowException(new InvalidArgumentException('No connection'));
 
-        return new StorageSelector(new Gateway($connection, new LayoutTypeFilter([])), StorageSelector::STORAGE_AUTO, $logger);
+        return new StorageSelector(new Gateway(new SqlRowStorage($connection), new LayoutTypeFilter([])), StorageSelector::STORAGE_AUTO, $logger);
     }
 }

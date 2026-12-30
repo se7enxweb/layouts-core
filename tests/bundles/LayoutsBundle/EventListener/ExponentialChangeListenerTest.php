@@ -10,6 +10,7 @@ use Netgen\Bundle\LayoutsBundle\EventListener\ExponentialChangeListener;
 use Netgen\Layouts\Persistence\Exponential\ChangeNotifier;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter;
+use Netgen\Layouts\Persistence\Exponential\SqlRowStorage;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -39,7 +40,7 @@ final class ExponentialChangeListenerTest extends TestCase
         $this->connection->executeStatement('CREATE TABLE ezsite_data (name text, value text)');
         $this->connection->executeStatement('CREATE TABLE ezpending_actions (id integer PRIMARY KEY, action text, created integer, param text)');
         $this->connection->insert('ezsite_data', ['name' => 'explayouts_server_sync', 'value' => '1']);
-        $this->changeNotifier = new ChangeNotifier($this->connection, new Gateway($this->connection, new LayoutTypeFilter([])));
+        $this->changeNotifier = new ChangeNotifier(new SqlRowStorage($this->connection), new Gateway(new SqlRowStorage($this->connection), new LayoutTypeFilter([])));
     }
 
     public function testGetSubscribedEvents(): void

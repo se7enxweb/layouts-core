@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Netgen\Layouts\Persistence\Exponential;
 
 use Closure;
-use Doctrine\DBAL\Connection;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 use Symfony\Component\Uid\Uuid;
 
@@ -45,17 +44,15 @@ final class LayoutWriter
     private LayoutVersions $layoutVersions;
 
     public function __construct(
-        Connection $connection,
+        RowStorageInterface $rowStorage,
         Gateway $gateway,
         ?ChangeNotifier $changeNotifier = null,
         ?LayoutVersions $layoutVersions = null,
-        ?RowInserterInterface $rowInserter = null,
     ) {
-        $this->connection = $connection;
+        $this->rowStorage = $rowStorage;
         $this->gateway = $gateway;
-        $this->changeNotifier = $changeNotifier ?? new ChangeNotifier($connection, $gateway);
-        $this->layoutVersions = $layoutVersions ?? new LayoutVersions($connection, $gateway);
-        $this->rowInserter = $rowInserter ?? new RowInserter($connection);
+        $this->changeNotifier = $changeNotifier ?? new ChangeNotifier($rowStorage, $gateway);
+        $this->layoutVersions = $layoutVersions ?? new LayoutVersions($rowStorage, $gateway);
     }
 
     /**
@@ -108,10 +105,10 @@ final class LayoutWriter
                     unset($values['description']);
                 }
 
-                $this->connection->update(
+                $this->rowStorage->update(
                     'explayouts_layout',
-                    ['status' => Gateway::STATUS_PUBLISHED, 'modified' => time()] + $values,
                     ['id' => (int) $publishedRow['id']],
+                    ['status' => Gateway::STATUS_PUBLISHED, 'modified' => time()] + $values,
                 );
 
                 $this->deleteContent($publishedRow);
@@ -283,14 +280,15 @@ final class LayoutWriter
                 }
 
                 // Nothing should refer to the draft, but Exponential makes sure of it too
-                $this->connection->executeStatement('UPDATE explayouts_rule SET enabled = 0 WHERE layout_id = ?', [$draftId]);
-                $this->connection->executeStatement(
-                    'UPDATE explayouts_zone SET linked_layout_id = NULL, linked_zone_identifier = NULL WHERE linked_layout_id = ?',
-                    [$draftId],
+                $this->rowStorage->update('explayouts_rule', ['layout_id' => $draftId], ['enabled' => 0]);
+                $this->rowStorage->update(
+                    'explayouts_zone',
+                    ['linked_layout_id' => $draftId],
+                    ['linked_layout_id' => null, 'linked_zone_identifier' => null],
                 );
 
                 $this->deleteContent($draftRow);
-                $this->connection->delete('explayouts_layout', ['id' => $draftId]);
+                $this->rowStorage->delete('explayouts_layout', ['id' => $draftId]);
             },
         );
     }
@@ -327,8 +325,8 @@ final class LayoutWriter
 
                 foreach ($parameters as $name => $value) {
                     isset($storedIds[$name]) ?
-                        $this->connection->update('explayouts_block_parameter', ['value' => $value], ['id' => (int) $storedIds[$name]]) :
-                        $this->connection->insert('explayouts_block_parameter', ['block_id' => $blockId, 'name' => $name, 'value' => $value]);
+                        $this->rowStorage->update('explayouts_block_parameter', ['id' => (int) $storedIds[$name]], ['value' => $value]) :
+                        $this->rowStorage->insertWithoutId('explayouts_block_parameter', ['block_id' => $blockId, 'name' => $name, 'value' => $value]);
                 }
 
                 // MySQL can shorten a value which is too long without an error
@@ -367,7 +365,7 @@ final class LayoutWriter
 
                 $copy !== null ?
                     $this->updateBlockParameters($blockRow, [BlockSettings::PARAMETER => $copy]) :
-                    $this->connection->delete('explayouts_block_parameter', ['block_id' => $blockId, 'name' => BlockSettings::PARAMETER]);
+                    $this->rowStorage->delete('explayouts_block_parameter', ['block_id' => $blockId, 'name' => BlockSettings::PARAMETER]);
             },
         );
     }
@@ -445,10 +443,10 @@ final class LayoutWriter
     public function moveBlock(array $blockRow, array $values): void
     {
         foreach (array_keys($this->loadSubtrees([$blockRow], (int) $blockRow['status'])) as $blockId) {
-            $this->connection->update(
+            $this->rowStorage->update(
                 'explayouts_block',
-                $blockId === (int) $blockRow['id'] ? $values : ['zone_id' => $values['zone_id']],
                 ['id' => $blockId],
+                $blockId === (int) $blockRow['id'] ? $values : ['zone_id' => $values['zone_id']],
             );
         }
     }
@@ -481,7 +479,7 @@ final class LayoutWriter
         }
 
         $blockId = (int) $blockRow['id'];
-        $this->connection->update('explayouts_block', $values, ['id' => $blockId]);
+        $this->rowStorage->update('explayouts_block', ['id' => $blockId], $values);
         $this->deleteBlockData([$blockId]);
         $this->copyBlockData([(int) $publishedRow['id'] => $blockId], Gateway::STATUS_DRAFT);
     }
@@ -492,7 +490,7 @@ final class LayoutWriter
     public function orderBlocks(array $blockRows): void
     {
         foreach (array_values($blockRows) as $position => $blockRow) {
-            $this->connection->update('explayouts_block', ['position' => $position], ['id' => (int) $blockRow['id']]);
+            $this->rowStorage->update('explayouts_block', ['id' => (int) $blockRow['id']], ['position' => $position]);
         }
     }
 
@@ -514,7 +512,7 @@ final class LayoutWriter
 
                 foreach ($translations as $name => $value) {
                     $key = ['block_id' => $blockId, 'name' => $name, 'language_code' => $languageCode];
-                    $this->connection->delete('explayouts_block_parameter_translation', $key);
+                    $this->rowStorage->delete('explayouts_block_parameter_translation', $key);
 
                     if ($value === '') {
                         continue;
@@ -555,7 +553,7 @@ final class LayoutWriter
      */
     public function updateCollection(int $collectionId, array $values): void
     {
-        $this->connection->update('explayouts_collection', $values, ['id' => $collectionId]);
+        $this->rowStorage->update('explayouts_collection', ['id' => $collectionId], $values);
         $this->gateway->reset();
     }
 
@@ -570,7 +568,7 @@ final class LayoutWriter
 
         $queryId = $this->getIds($this->fetchRows('explayouts_collection_query', 'collection_id', [$collectionId]))[0] ?? null;
         if ($queryId !== null) {
-            $this->connection->update('explayouts_collection_query', $values, ['id' => $queryId]);
+            $this->rowStorage->update('explayouts_collection_query', ['id' => $queryId], $values);
         } else {
             $queryId = $this->insertCopy('explayouts_collection_query', ['collection_id' => $collectionId] + $values, []);
         }
@@ -609,7 +607,7 @@ final class LayoutWriter
     public function updateItemPositions(array $positions): void
     {
         foreach ($positions as $itemId => $position) {
-            $this->connection->update('explayouts_collection_item', ['position' => $position], ['id' => $itemId]);
+            $this->rowStorage->update('explayouts_collection_item', ['id' => $itemId], ['position' => $position]);
         }
 
         $this->gateway->reset();
@@ -656,7 +654,7 @@ final class LayoutWriter
     {
         foreach ($this->gateway->loadRules() as $ruleRow) {
             if ($identifier !== '' && (string) ($ruleRow['activate_with_layout'] ?? '') === $identifier) {
-                $this->connection->update('explayouts_rule', ['activate_with_layout' => ''], ['id' => (int) $ruleRow['id']]);
+                $this->rowStorage->update('explayouts_rule', ['id' => (int) $ruleRow['id']], ['activate_with_layout' => '']);
             }
         }
     }
@@ -666,7 +664,7 @@ final class LayoutWriter
      */
     private function publishFirstDraft(int $layoutId): void
     {
-        $this->connection->update('explayouts_layout', ['status' => Gateway::STATUS_PUBLISHED, 'modified' => time()], ['id' => $layoutId]);
+        $this->rowStorage->update('explayouts_layout', ['id' => $layoutId], ['status' => Gateway::STATUS_PUBLISHED, 'modified' => time()]);
 
         $zoneIds = $this->getIds($this->fetchRows('explayouts_zone', 'layout_id', [$layoutId]));
         $blockRows = $this->fetchRows('explayouts_block', 'zone_id', $zoneIds);
@@ -674,7 +672,7 @@ final class LayoutWriter
 
         foreach (['explayouts_zone' => $zoneIds, 'explayouts_block' => $this->getIds($blockRows)] as $table => $ids) {
             foreach ($ids as $id) {
-                $this->connection->update($table, ['status' => Gateway::STATUS_PUBLISHED], ['id' => $id]);
+                $this->rowStorage->update($table, ['id' => $id], ['status' => Gateway::STATUS_PUBLISHED]);
             }
         }
     }
@@ -734,7 +732,7 @@ final class LayoutWriter
     {
         $status = (int) $layoutRow['status'];
         $zoneRows = $this->filterStatus(
-            $this->fetchRows('explayouts_zone', 'layout_id', [(int) $layoutRow['id']], 'position ASC, id ASC'),
+            $this->fetchRows('explayouts_zone', 'layout_id', [(int) $layoutRow['id']], ['position' => 'ASC', 'id' => 'ASC']),
             $status,
         );
 
@@ -874,7 +872,7 @@ final class LayoutWriter
 
             $levelRows = array_filter(
                 $this->filterStatus(
-                    $this->fetchRows('explayouts_block', 'parent_id', $this->getIds($levelRows), 'position ASC, id ASC'),
+                    $this->fetchRows('explayouts_block', 'parent_id', $this->getIds($levelRows), ['position' => 'ASC', 'id' => 'ASC']),
                     $status,
                 ),
                 static fn (array $blockRow): bool => !isset($blockRows[(int) $blockRow['id']]),
@@ -889,11 +887,9 @@ final class LayoutWriter
      */
     private function hasUuids(): bool
     {
-        $blockRow = $this->connection->executeQuery(
-            $this->connection->getDatabasePlatform()->modifyLimitQuery('SELECT * FROM explayouts_block ORDER BY id DESC', 1),
-        )->fetchAssociative();
+        $blockRow = $this->rowStorage->find('explayouts_block', [], ['id' => 'DESC'], 1)[0] ?? null;
 
-        return $blockRow === false || array_key_exists('uuid', $blockRow);
+        return $blockRow === null || array_key_exists('uuid', $blockRow);
     }
 
     /**
@@ -906,7 +902,7 @@ final class LayoutWriter
     private function loadBlockTree(array $zoneRows, int $status): array
     {
         $zoneBlockRows = $this->filterStatus(
-            $this->fetchRows('explayouts_block', 'zone_id', $this->getIds($zoneRows), 'position ASC, id ASC'),
+            $this->fetchRows('explayouts_block', 'zone_id', $this->getIds($zoneRows), ['position' => 'ASC', 'id' => 'ASC']),
             $status,
         );
 
@@ -942,7 +938,7 @@ final class LayoutWriter
             // The column does not exist in older versions of the extension
             if (array_key_exists('uuid', $blockRow) && (string) $blockRow['uuid'] === '') {
                 $blockRow['uuid'] = Uuid::v4()->toString();
-                $this->connection->update('explayouts_block', ['uuid' => $blockRow['uuid']], ['id' => (int) $blockRow['id']]);
+                $this->rowStorage->update('explayouts_block', ['id' => (int) $blockRow['id']], ['uuid' => $blockRow['uuid']]);
             }
         }
     }
@@ -952,7 +948,7 @@ final class LayoutWriter
      */
     private function lockLayout(int $layoutId): void
     {
-        $this->connection->executeStatement('UPDATE explayouts_layout SET modified = modified WHERE id = ?', [$layoutId]);
+        $this->rowStorage->lock('explayouts_layout', ['id' => $layoutId], 'modified');
     }
 
     /**

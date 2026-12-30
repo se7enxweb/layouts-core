@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Persistence\Exponential;
 
-use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Exception\DriverException;
-use Doctrine\DBAL\Exception\TableNotFoundException;
+use Closure;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 use function array_column;
@@ -53,8 +50,6 @@ final class Gateway
      */
     public const int STATUS_ARCHIVED = 3;
 
-    private const string SAVEPOINT = 'exponential_layouts';
-
     /**
      * Entry of the site data in which Exponential tells the settings which concern everyone who writes layouts.
      */
@@ -90,17 +85,26 @@ final class Gateway
     private ?LayoutVersionRows $versionRows = null;
 
     public function __construct(
-        private Connection $connection,
+        private RowStorageInterface $rowStorage,
         private LayoutTypeFilter $layoutTypeFilter,
         private ?RequestStack $requestStack = null,
     ) {}
+
+    /**
+     * Returns if the database can have platform tables. If not, all layouts are in the tables of Exponential Layouts.
+     */
+    public function canHavePlatformTables(): bool
+    {
+        return $this->rowStorage->canHavePlatformTables();
+    }
 
     /**
      * Returns if platform tables exist and have at least one layout.
      */
     public function hasPlatformLayouts(): bool
     {
-        return count($this->fetchFromOptionalTable('nglayouts_layout', $this->limitToOneRow('SELECT id FROM nglayouts_layout ORDER BY id ASC'))) > 0;
+        return $this->canHavePlatformTables()
+            && count($this->findInOptionalTable('nglayouts_layout', [], ['id' => 'ASC'], 1, ['id'])) > 0;
     }
 
     /**
@@ -108,7 +112,10 @@ final class Gateway
      */
     public function hasSiteLayouts(): bool
     {
-        $rows = $this->fetchFromOptionalTable('explayouts_layout', 'SELECT DISTINCT layout_type FROM explayouts_layout');
+        $rows = $this->readOptionalTable(
+            'explayouts_layout',
+            fn (): array => $this->read(['layout types'], fn (): array => $this->rowStorage->findDistinct('explayouts_layout', 'layout_type')),
+        );
 
         foreach (array_column($rows, 'layout_type') as $layoutType) {
             if ($this->layoutTypeFilter->isSiteLayoutType((string) $layoutType)) {
@@ -135,7 +142,7 @@ final class Gateway
     public function loadLayouts(): array
     {
         return $this->filterLayouts(
-            $this->fetch('SELECT * FROM explayouts_layout ORDER BY name ASC, id ASC'),
+            $this->find('explayouts_layout', [], ['name' => 'ASC', 'id' => 'ASC']),
         );
     }
 
@@ -149,7 +156,7 @@ final class Gateway
         }
 
         return $this->filterLayouts(
-            $this->fetch('SELECT * FROM explayouts_layout WHERE id = ?', [$layoutId]),
+            $this->find('explayouts_layout', ['id' => $layoutId]),
         )[0] ?? null;
     }
 
@@ -159,10 +166,7 @@ final class Gateway
     public function loadLayoutByIdentifier(string $identifier, int $status): ?array
     {
         return $this->filterLayouts(
-            $this->fetch(
-                'SELECT * FROM explayouts_layout WHERE identifier = ? AND status = ? ORDER BY id ASC',
-                [$identifier, $status],
-            ),
+            $this->find('explayouts_layout', ['identifier' => $identifier, 'status' => $status], ['id' => 'ASC']),
         )[0] ?? null;
     }
 
@@ -214,7 +218,7 @@ final class Gateway
      */
     public function hasLayoutDescription(): bool
     {
-        return array_key_exists('description', $this->fetchFromOptionalTable('explayouts_layout', $this->limitToOneRow('SELECT * FROM explayouts_layout ORDER BY id ASC'))[0] ?? []);
+        return array_key_exists('description', $this->findInOptionalTable('explayouts_layout', [], ['id' => 'ASC'], 1)[0] ?? []);
     }
 
     /**
@@ -226,11 +230,12 @@ final class Gateway
      */
     public function loadLayoutVersions(string $identifier, int $created): array
     {
-        return $this->fetchFromOptionalTable(
+        return $this->findInOptionalTable(
             'explayouts_layout_version',
-            'SELECT id, layout_identifier, layout_created, version, layout_id, name, published, archived FROM explayouts_layout_version'
-            . ' WHERE layout_identifier = ? AND layout_created = ? ORDER BY version DESC',
-            [$identifier, $created],
+            ['layout_identifier' => $identifier, 'layout_created' => $created],
+            ['version' => 'DESC'],
+            null,
+            ['id', 'layout_identifier', 'layout_created', 'version', 'layout_id', 'name', 'published', 'archived'],
         );
     }
 
@@ -241,11 +246,7 @@ final class Gateway
      */
     public function loadLayoutVersionDocument(int $versionId): ?array
     {
-        $row = $this->fetchFromOptionalTable(
-            'explayouts_layout_version',
-            'SELECT data FROM explayouts_layout_version WHERE id = ?',
-            [$versionId],
-        )[0] ?? null;
+        $row = $this->findInOptionalTable('explayouts_layout_version', ['id' => $versionId], [], null, ['data'])[0] ?? null;
 
         return $row !== null ? LayoutVersionRows::decode((string) $row['data']) : null;
     }
@@ -258,7 +259,7 @@ final class Gateway
      */
     public function loadSharedSettings(): array
     {
-        $row = $this->fetchFromOptionalTable('ezsite_data', 'SELECT * FROM ezsite_data WHERE name = ?', [self::SHARED_SETTINGS])[0] ?? null;
+        $row = $this->findInOptionalTable('ezsite_data', ['name' => self::SHARED_SETTINGS])[0] ?? null;
         $settings = json_decode((string) ($row['value'] ?? ''), true);
 
         return is_array($settings) ? $settings : [];
@@ -285,13 +286,10 @@ final class Gateway
             return $languages;
         }
 
-        $rows = $this->fetchFromOptionalTable(
+        $layoutIds = array_values($layoutIds);
+        $rows = $this->readOptionalTable(
             'explayouts_block_parameter_translation',
-            'SELECT DISTINCT b.layout_id, t.language_code FROM explayouts_block_parameter_translation t'
-            . ' INNER JOIN explayouts_block b ON b.id = t.block_id'
-            . ' WHERE b.layout_id IN (?) ORDER BY t.language_code ASC',
-            [array_values($layoutIds)],
-            [ArrayParameterType::INTEGER],
+            fn (): array => $this->read(['block languages', $layoutIds], fn (): array => $this->rowStorage->findBlockLanguages($layoutIds)),
         );
 
         foreach ($rows as $row) {
@@ -312,10 +310,7 @@ final class Gateway
             return $this->findVersionRows('explayouts_zone', 'layout_id', $layoutId);
         }
 
-        $rows = $this->fetch(
-            'SELECT * FROM explayouts_zone WHERE layout_id = ? AND status = ? ORDER BY position ASC, id ASC',
-            [$layoutId, $status],
-        );
+        $rows = $this->find('explayouts_zone', ['layout_id' => $layoutId, 'status' => $status], ['position' => 'ASC', 'id' => 'ASC']);
 
         $this->keepRows('explayouts_zone', $rows);
 
@@ -335,9 +330,10 @@ final class Gateway
      */
     public function loadLayoutZone(int $layoutId, string $identifier, int $status): ?array
     {
-        $rows = $this->fetch(
-            'SELECT * FROM explayouts_zone WHERE layout_id = ? AND identifier = ? AND status = ? ORDER BY id ASC',
-            [$layoutId, $identifier, $status],
+        $rows = $this->find(
+            'explayouts_zone',
+            ['layout_id' => $layoutId, 'identifier' => $identifier, 'status' => $status],
+            ['id' => 'ASC'],
         );
 
         $this->keepRows('explayouts_zone', array_slice($rows, 0, 1));
@@ -352,9 +348,12 @@ final class Gateway
      */
     public function loadRelatedLayoutIds(int $layoutId): array
     {
-        $rows = $this->fetch(
-            'SELECT layout_id, linked_zone_identifier FROM explayouts_zone WHERE linked_layout_id = ? AND status = ? ORDER BY layout_id ASC, id ASC',
-            [$layoutId, self::STATUS_PUBLISHED],
+        $rows = $this->find(
+            'explayouts_zone',
+            ['linked_layout_id' => $layoutId, 'status' => self::STATUS_PUBLISHED],
+            ['layout_id' => 'ASC', 'id' => 'ASC'],
+            null,
+            ['layout_id', 'linked_zone_identifier'],
         );
 
         $layoutIds = [];
@@ -392,14 +391,15 @@ final class Gateway
                 null;
         }
 
-        $row = $this->fetch($this->limitToOneRow('SELECT * FROM explayouts_block ORDER BY id ASC'))[0] ?? [];
+        $row = $this->find('explayouts_block', [], ['id' => 'ASC'], 1)[0] ?? [];
         if (!array_key_exists('uuid', $row)) {
             return null;
         }
 
-        $rows = $this->fetch(
-            'SELECT * FROM explayouts_block WHERE uuid IN (?, ?) AND status = ? ORDER BY id ASC',
-            [mb_strtolower($uuid), mb_strtoupper($uuid), $status],
+        $rows = $this->find(
+            'explayouts_block',
+            ['uuid' => ['in' => [mb_strtolower($uuid), mb_strtoupper($uuid)]], 'status' => $status],
+            ['id' => 'ASC'],
         );
 
         return array_find($rows, static fn (array $row): bool => (string) $row['definition_identifier'] !== '');
@@ -415,7 +415,7 @@ final class Gateway
     public function loadZoneBlocks(array $zoneIds, int $status): array
     {
         $rows = [];
-        foreach ($this->fetchByColumn('explayouts_block', 'zone_id', 'explayouts_zone', $zoneIds, 'position ASC, id ASC') as $zoneRows) {
+        foreach ($this->fetchByColumn('explayouts_block', 'zone_id', 'explayouts_zone', $zoneIds, ['position' => 'ASC', 'id' => 'ASC']) as $zoneRows) {
             $rows = [...$rows, ...$zoneRows];
         }
 
@@ -438,7 +438,7 @@ final class Gateway
     {
         return array_values(
             array_filter(
-                $this->fetchByColumn('explayouts_block', 'parent_id', 'explayouts_block', [$blockId], 'position ASC, id ASC')[$blockId],
+                $this->fetchByColumn('explayouts_block', 'parent_id', 'explayouts_block', [$blockId], ['position' => 'ASC', 'id' => 'ASC'])[$blockId],
                 static fn (array $row): bool => (int) $row['status'] === $status && (string) $row['definition_identifier'] !== '',
             ),
         );
@@ -454,7 +454,7 @@ final class Gateway
     public function loadBlockParameters(array $blockIds): array
     {
         $parameters = [];
-        foreach ($this->fetchByColumn('explayouts_block_parameter', 'block_id', 'explayouts_block', $blockIds, 'id ASC') as $blockId => $rows) {
+        foreach ($this->fetchByColumn('explayouts_block_parameter', 'block_id', 'explayouts_block', $blockIds, ['id' => 'ASC']) as $blockId => $rows) {
             foreach ($rows as $row) {
                 $parameters[$blockId][(string) $row['name']] = $row['value'] !== null ? (string) $row['value'] : null;
             }
@@ -473,7 +473,7 @@ final class Gateway
     public function loadBlockTranslations(array $blockIds): array
     {
         $translations = [];
-        foreach ($this->fetchByColumn('explayouts_block_parameter_translation', 'block_id', 'explayouts_block', $blockIds, 'language_code ASC, id ASC') as $blockId => $rows) {
+        foreach ($this->fetchByColumn('explayouts_block_parameter_translation', 'block_id', 'explayouts_block', $blockIds, ['language_code' => 'ASC', 'id' => 'ASC']) as $blockId => $rows) {
             foreach ($rows as $row) {
                 $translations[$blockId][(string) $row['language_code']][(string) $row['name']] = (string) $row['value'];
             }
@@ -492,7 +492,7 @@ final class Gateway
     public function loadBlockTranslationRows(array $blockIds): array
     {
         $translationRows = [];
-        foreach ($this->fetchByColumn('explayouts_block_parameter_translation', 'block_id', 'explayouts_block', $blockIds, 'id ASC') as $rows) {
+        foreach ($this->fetchByColumn('explayouts_block_parameter_translation', 'block_id', 'explayouts_block', $blockIds, ['id' => 'ASC']) as $rows) {
             $translationRows = [...$translationRows, ...$rows];
         }
 
@@ -512,7 +512,7 @@ final class Gateway
      */
     public function loadBlockCollection(int $blockId): ?array
     {
-        return $this->fetchByColumn('explayouts_collection', 'block_id', 'explayouts_block', [$blockId], 'id ASC')[$blockId][0] ?? null;
+        return $this->fetchByColumn('explayouts_collection', 'block_id', 'explayouts_block', [$blockId], ['id' => 'ASC'])[$blockId][0] ?? null;
     }
 
     /**
@@ -524,7 +524,7 @@ final class Gateway
             return $this->findVersionRows('explayouts_collection_item', 'id', $itemId)[0] ?? null;
         }
 
-        return $this->fetch('SELECT * FROM explayouts_collection_item WHERE id = ?', [$itemId])[0] ?? null;
+        return $this->find('explayouts_collection_item', ['id' => $itemId])[0] ?? null;
     }
 
     /**
@@ -532,7 +532,7 @@ final class Gateway
      */
     public function loadCollectionItems(int $collectionId): array
     {
-        return $this->fetchByColumn('explayouts_collection_item', 'collection_id', 'explayouts_collection', [$collectionId], 'position ASC, id ASC')[$collectionId];
+        return $this->fetchByColumn('explayouts_collection_item', 'collection_id', 'explayouts_collection', [$collectionId], ['position' => 'ASC', 'id' => 'ASC'])[$collectionId];
     }
 
     /**
@@ -543,7 +543,7 @@ final class Gateway
     public function loadBlockItems(int $blockId): array
     {
         $itemRows = [];
-        foreach ($this->fetchByColumn('explayouts_collection', 'block_id', 'explayouts_block', [$blockId], 'id ASC')[$blockId] as $collectionRow) {
+        foreach ($this->fetchByColumn('explayouts_collection', 'block_id', 'explayouts_block', [$blockId], ['id' => 'ASC'])[$blockId] as $collectionRow) {
             $itemRows = [...$itemRows, ...$this->loadCollectionItems((int) $collectionRow['id'])];
         }
 
@@ -559,7 +559,7 @@ final class Gateway
             return $this->findVersionRows('explayouts_collection_query', 'id', $queryId)[0] ?? null;
         }
 
-        return $this->fetch('SELECT * FROM explayouts_collection_query WHERE id = ?', [$queryId])[0] ?? null;
+        return $this->find('explayouts_collection_query', ['id' => $queryId])[0] ?? null;
     }
 
     /**
@@ -567,7 +567,7 @@ final class Gateway
      */
     public function loadCollectionQuery(int $collectionId): ?array
     {
-        return $this->fetchByColumn('explayouts_collection_query', 'collection_id', 'explayouts_collection', [$collectionId], 'id ASC')[$collectionId][0] ?? null;
+        return $this->fetchByColumn('explayouts_collection_query', 'collection_id', 'explayouts_collection', [$collectionId], ['id' => 'ASC'])[$collectionId][0] ?? null;
     }
 
     /**
@@ -577,7 +577,7 @@ final class Gateway
      */
     public function loadRules(): array
     {
-        return $this->fetch('SELECT * FROM explayouts_rule ORDER BY priority DESC, id DESC');
+        return $this->find('explayouts_rule', [], ['priority' => 'DESC', 'id' => 'DESC']);
     }
 
     /**
@@ -590,13 +590,9 @@ final class Gateway
      */
     public function loadEnabledRulesByTargetTypes(array $targetTypes): array
     {
-        return $this->fetch(
-            'SELECT r.*, t.target_type, t.target_value FROM explayouts_rule r'
-            . ' INNER JOIN explayouts_rule_target t ON t.rule_id = r.id'
-            . ' WHERE r.enabled = 1 AND t.target_type IN (?)'
-            . ' ORDER BY r.priority DESC, r.id DESC, t.id ASC',
-            [array_values($targetTypes)],
-            [ArrayParameterType::STRING],
+        return $this->read(
+            ['enabled rules', $targetTypes],
+            fn (): array => $this->rowStorage->findEnabledRulesWithTargets($targetTypes),
         );
     }
 
@@ -605,7 +601,7 @@ final class Gateway
      */
     public function loadTarget(int $targetId): ?array
     {
-        return $this->fetch('SELECT * FROM explayouts_rule_target WHERE id = ?', [$targetId])[0] ?? null;
+        return $this->find('explayouts_rule_target', ['id' => $targetId])[0] ?? null;
     }
 
     /**
@@ -613,7 +609,7 @@ final class Gateway
      */
     public function loadRuleTargets(int $ruleId): array
     {
-        return $this->fetch('SELECT * FROM explayouts_rule_target WHERE rule_id = ? ORDER BY id ASC', [$ruleId]);
+        return $this->find('explayouts_rule_target', ['rule_id' => $ruleId], ['id' => 'ASC']);
     }
 
     /**
@@ -621,7 +617,7 @@ final class Gateway
      */
     public function loadCondition(int $conditionId): ?array
     {
-        return $this->fetch('SELECT * FROM explayouts_rule_condition WHERE id = ?', [$conditionId])[0] ?? null;
+        return $this->find('explayouts_rule_condition', ['id' => $conditionId])[0] ?? null;
     }
 
     /**
@@ -637,11 +633,7 @@ final class Gateway
             return [];
         }
 
-        $rows = $this->fetch(
-            'SELECT * FROM explayouts_rule_condition WHERE rule_id IN (?) ORDER BY id ASC',
-            [$ruleIds],
-            [ArrayParameterType::INTEGER],
-        );
+        $rows = $this->find('explayouts_rule_condition', ['rule_id' => ['in' => $ruleIds]], ['id' => 'ASC']);
 
         $conditions = [];
         foreach ($rows as $row) {
@@ -668,10 +660,7 @@ final class Gateway
     {
         return array_map(
             static fn (array $row): string => (string) $row['locale'],
-            $this->fetchFromOptionalTable(
-                'ezcontent_language',
-                'SELECT locale FROM ezcontent_language WHERE disabled = 0 ORDER BY id ASC',
-            ),
+            $this->findInOptionalTable('ezcontent_language', ['disabled' => 0], ['id' => 'ASC'], null, ['locale']),
         );
     }
 
@@ -681,7 +670,7 @@ final class Gateway
     public function usesBlockDefinition(string $identifier): bool
     {
         return count(
-            $this->fetch($this->limitToOneRow('SELECT id FROM explayouts_block WHERE definition_identifier = ? ORDER BY id ASC'), [$identifier]),
+            $this->find('explayouts_block', ['definition_identifier' => $identifier], ['id' => 'ASC'], 1, ['id']),
         ) > 0;
     }
 
@@ -691,7 +680,7 @@ final class Gateway
     public function usesLayoutType(string $layoutType): bool
     {
         return count(
-            $this->filterLayouts($this->fetch($this->limitToOneRow('SELECT * FROM explayouts_layout WHERE layout_type = ? ORDER BY id ASC'), [$layoutType])),
+            $this->filterLayouts($this->find('explayouts_layout', ['layout_type' => $layoutType], ['id' => 'ASC'], 1)),
         ) > 0;
     }
 
@@ -700,9 +689,7 @@ final class Gateway
      */
     public function hasBlockTranslations(): bool
     {
-        $this->fetchFromOptionalTable('explayouts_block_parameter_translation', $this->limitToOneRow('SELECT id FROM explayouts_block_parameter_translation ORDER BY id ASC'));
-
-        return $this->tables['explayouts_block_parameter_translation'] ?? false;
+        return $this->hasTable('explayouts_block_parameter_translation');
     }
 
     /**
@@ -710,7 +697,7 @@ final class Gateway
      */
     public function hasSiteData(string $name): bool
     {
-        return count($this->fetchFromOptionalTable('ezsite_data', 'SELECT name FROM ezsite_data WHERE name = ?', [$name])) > 0;
+        return count($this->findInOptionalTable('ezsite_data', ['name' => $name], [], null, ['name'])) > 0;
     }
 
     /**
@@ -721,8 +708,8 @@ final class Gateway
     public function loadSiteData(string $prefix): array
     {
         $values = [];
-        foreach ($this->fetchFromOptionalTable('ezsite_data', 'SELECT name, value FROM ezsite_data WHERE name LIKE ? ORDER BY name ASC', [$prefix . '%']) as $row) {
-            // The underscore stands for any character
+        foreach ($this->findInOptionalTable('ezsite_data', ['name' => ['prefix' => $prefix]], ['name' => 'ASC'], null, ['name', 'value']) as $row) {
+            // The underscore stands for any character in SQL
             if (str_starts_with((string) $row['name'], $prefix)) {
                 $values[(string) $row['name']] = (string) $row['value'];
             }
@@ -736,7 +723,7 @@ final class Gateway
      */
     public function loadRule(int $ruleId): ?array
     {
-        return $this->fetch('SELECT * FROM explayouts_rule WHERE id = ?', [$ruleId])[0] ?? null;
+        return $this->find('explayouts_rule', ['id' => $ruleId])[0] ?? null;
     }
 
     /**
@@ -745,11 +732,7 @@ final class Gateway
     public function hasPendingAction(string $action, int $before): bool
     {
         return count(
-            $this->fetchFromOptionalTable(
-                'ezpending_actions',
-                'SELECT id FROM ezpending_actions WHERE action = ? AND created < ?',
-                [$action, $before],
-            ),
+            $this->findInOptionalTable('ezpending_actions', ['action' => $action, 'created' => ['lt' => $before]], [], null, ['id']),
         ) > 0;
     }
 
@@ -758,11 +741,7 @@ final class Gateway
      */
     public function loadLocationIdByRemoteId(string $remoteId): ?int
     {
-        $row = $this->fetchFromOptionalTable(
-            'ezcontentobject_tree',
-            'SELECT node_id FROM ezcontentobject_tree WHERE remote_id = ?',
-            [$remoteId],
-        )[0] ?? null;
+        $row = $this->findInOptionalTable('ezcontentobject_tree', ['remote_id' => $remoteId], [], null, ['node_id'])[0] ?? null;
 
         return $row !== null ? (int) $row['node_id'] : null;
     }
@@ -772,31 +751,21 @@ final class Gateway
      */
     public function loadMainLocationId(int $contentId): ?int
     {
-        $row = $this->fetchFromOptionalTable(
-            'ezcontentobject_tree',
-            'SELECT main_node_id FROM ezcontentobject_tree WHERE contentobject_id = ?',
-            [$contentId],
-        )[0] ?? null;
+        $row = $this->findInOptionalTable('ezcontentobject_tree', ['contentobject_id' => $contentId], [], null, ['main_node_id'])[0] ?? null;
 
         return $row !== null ? (int) $row['main_node_id'] : null;
     }
 
     public function loadContentIdByRemoteId(string $remoteId): ?int
     {
-        $row = $this->fetchFromOptionalTable(
-            'ezcontentobject',
-            'SELECT id FROM ezcontentobject WHERE remote_id = ?',
-            [$remoteId],
-        )[0] ?? null;
+        $row = $this->findInOptionalTable('ezcontentobject', ['remote_id' => $remoteId], [], null, ['id'])[0] ?? null;
 
         return $row !== null ? (int) $row['id'] : null;
     }
 
     public function contentExists(int $contentId): bool
     {
-        return count(
-            $this->fetchFromOptionalTable('ezcontentobject', 'SELECT id FROM ezcontentobject WHERE id = ?', [$contentId]),
-        ) > 0;
+        return count($this->findInOptionalTable('ezcontentobject', ['id' => $contentId], [], null, ['id'])) > 0;
     }
 
     /**
@@ -804,17 +773,18 @@ final class Gateway
      */
     private function fetchById(string $table, int $id): ?array
     {
-        return $this->fetchByColumn($table, 'id', $table, [$id], 'id ASC')[$id][0] ?? null;
+        return $this->fetchByColumn($table, 'id', $table, [$id], ['id' => 'ASC'])[$id][0] ?? null;
     }
 
     /**
      * Returns the rows by the value of the column, which holds an ID from the referenced table.
      *
      * @param int[] $ids
+     * @param array<string, string> $order
      *
      * @return array<int, array<int, array<string, mixed>>>
      */
-    private function fetchByColumn(string $table, string $column, string $referencedTable, array $ids, string $order): array
+    private function fetchByColumn(string $table, string $column, string $referencedTable, array $ids, array $order): array
     {
         $versionRows = [];
         foreach ($ids as $index => $id) {
@@ -835,11 +805,11 @@ final class Gateway
         $fetchedRows = array_fill_keys($missingIds, []);
 
         if (count($missingIds) > 0) {
-            $sql = 'SELECT * FROM ' . $table . ' WHERE ' . $column . ' IN (?) ORDER BY ' . $order;
+            $conditions = [$column => ['in' => $missingIds]];
 
             $rows = in_array($table, self::OPTIONAL_TABLES, true) ?
-                $this->fetchFromOptionalTable($table, $sql, [$missingIds], [ArrayParameterType::INTEGER]) :
-                $this->fetch($sql, [$missingIds], [ArrayParameterType::INTEGER]);
+                $this->findInOptionalTable($table, $conditions, $order) :
+                $this->find($table, $conditions, $order);
 
             foreach ($rows as $row) {
                 $fetchedRows[(int) $row[$column]][] = $row;
@@ -899,7 +869,7 @@ final class Gateway
 
     private function hasTable(string $table): bool
     {
-        $this->fetchFromOptionalTable($table, $this->limitToOneRow('SELECT id FROM ' . $table . ' ORDER BY id ASC'));
+        $this->findInOptionalTable($table, [], ['id' => 'ASC'], 1, ['id']);
 
         return $this->tables[$table];
     }
@@ -941,84 +911,69 @@ final class Gateway
     }
 
     /**
-     * @param mixed[] $parameters
-     * @param mixed[] $types
+     * @param array<string, mixed> $conditions
+     * @param array<string, string> $order
+     * @param string[] $columns
      *
      * @return array<int, array<string, mixed>>
      */
-    private function fetch(string $sql, array $parameters = [], array $types = []): array
+    private function find(string $table, array $conditions = [], array $order = [], ?int $limit = null, array $columns = []): array
     {
-        $rowCache = $this->getRowCache();
-        $key = $rowCache !== null ? serialize([$sql, $parameters]) : '';
-
-        if ($rowCache !== null && isset($rowCache->results[$key])) {
-            return $rowCache->results[$key];
-        }
-
-        $rows = $this->connection->executeQuery($sql, $parameters, $types)->fetchAllAssociative();
-
-        if ($rowCache !== null) {
-            $rowCache->results[$key] = $rows;
-        }
-
-        return $rows;
+        return $this->read(
+            [$table, $conditions, $order, $limit, $columns],
+            fn (): array => $this->rowStorage->find($table, $conditions, $order, $limit, $columns),
+        );
     }
 
     /**
      * Returns no rows if the table does not exist.
      *
-     * @param mixed[] $parameters
-     * @param mixed[] $types
+     * @param array<string, mixed> $conditions
+     * @param array<string, string> $order
+     * @param string[] $columns
      *
      * @return array<int, array<string, mixed>>
      */
-    private function fetchFromOptionalTable(string $table, string $sql, array $parameters = [], array $types = []): array
+    private function findInOptionalTable(string $table, array $conditions = [], array $order = [], ?int $limit = null, array $columns = []): array
     {
-        if ($this->tables[$table] ?? false) {
-            return $this->fetch($sql, $parameters, $types);
-        }
-
-        if (($this->tables[$table] ?? true) === false) {
-            return [];
-        }
-
-        // A failed query ends a running transaction in PostgreSQL, unless there is a savepoint before it
-        $inTransaction = $this->connection->isTransactionActive();
-        if ($inTransaction) {
-            $this->connection->createSavepoint(self::SAVEPOINT);
-        }
-
-        try {
-            $rows = $this->fetch($sql, $parameters, $types);
-            $this->tables[$table] = true;
-        } catch (TableNotFoundException) {
-            $rows = [];
-            $this->tables[$table] = false;
-
-            if ($inTransaction) {
-                $this->connection->rollbackSavepoint(self::SAVEPOINT);
-            }
-        } catch (DriverException $e) {
-            if ($inTransaction) {
-                $this->connection->rollbackSavepoint(self::SAVEPOINT);
-            }
-
-            throw $e;
-        }
-
-        if ($inTransaction) {
-            $this->connection->releaseSavepoint(self::SAVEPOINT);
-        }
-
-        return $rows;
+        return $this->readOptionalTable($table, fn (): array => $this->find($table, $conditions, $order, $limit, $columns));
     }
 
     /**
-     * Not every database knows LIMIT, so the platform object adds what the database needs.
+     * Reads the same rows only once while they may be kept.
+     *
+     * @param mixed[] $question What is read
+     * @param \Closure(): array<int, array<string, mixed>> $read
+     *
+     * @return array<int, array<string, mixed>>
      */
-    private function limitToOneRow(string $sql): string
+    private function read(array $question, Closure $read): array
     {
-        return $this->connection->getDatabasePlatform()->modifyLimitQuery($sql, 1);
+        $rowCache = $this->getRowCache();
+        if ($rowCache === null) {
+            return $read();
+        }
+
+        return $rowCache->results[serialize($question)] ??= $read();
+    }
+
+    /**
+     * Returns no rows if the table does not exist.
+     *
+     * @param \Closure(): array<int, array<string, mixed>> $read
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function readOptionalTable(string $table, Closure $read): array
+    {
+        if (isset($this->tables[$table])) {
+            return $this->tables[$table] ? $read() : [];
+        }
+
+        $rows = $this->rowStorage->readIfTableExists($read);
+        $this->tables[$table] = $rows !== null;
+
+        return $rows ?? [];
     }
 
     /**

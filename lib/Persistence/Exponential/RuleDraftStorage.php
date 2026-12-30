@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Persistence\Exponential;
 
-use Doctrine\DBAL\Connection;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 
 use function is_array;
@@ -43,7 +42,7 @@ final class RuleDraftStorage
     private const int LAST_TEMPORARY_ID = 2 ** 48 - 1;
 
     public function __construct(
-        private Connection $connection,
+        private RowStorageInterface $rowStorage,
         private Gateway $gateway,
     ) {}
 
@@ -98,7 +97,7 @@ final class RuleDraftStorage
         $draft['modified'] = time();
         $value = json_encode($draft, JSON_THROW_ON_ERROR);
         $name = self::NAME_PREFIX . $ruleId;
-        $this->connection->insert('ezsite_data', ['name' => $name, 'value' => $value]);
+        $this->rowStorage->insertWithoutId('ezsite_data', ['name' => $name, 'value' => $value]);
         $this->gateway->reset();
 
         // MySQL can shorten a value which is too long without an error. Drafts of other mappings can begin with the same
@@ -110,7 +109,7 @@ final class RuleDraftStorage
 
     public function delete(int $ruleId): void
     {
-        $this->connection->delete('ezsite_data', ['name' => self::NAME_PREFIX . $ruleId]);
+        $this->rowStorage->delete('ezsite_data', ['name' => self::NAME_PREFIX . $ruleId]);
         $this->gateway->reset();
     }
 
@@ -119,7 +118,7 @@ final class RuleDraftStorage
      */
     public function lock(int $ruleId): void
     {
-        $this->connection->executeStatement('UPDATE ezsite_data SET name = name WHERE name = ?', [self::NAME_PREFIX . $ruleId]);
+        $this->rowStorage->lock('ezsite_data', ['name' => self::NAME_PREFIX . $ruleId], 'name');
         $this->gateway->reset();
     }
 }

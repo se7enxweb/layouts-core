@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Netgen\Layouts\Persistence\Exponential;
 
 use Closure;
-use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Connection;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 
 use function array_chunk;
@@ -20,11 +18,9 @@ use function sprintf;
  */
 trait RowWriterTrait
 {
-    private Connection $connection;
+    private RowStorageInterface $rowStorage;
 
     private Gateway $gateway;
-
-    private RowInserterInterface $rowInserter;
 
     /**
      * Makes all of the changes, or none of them. Rows which were read before the change are forgotten.
@@ -34,7 +30,7 @@ trait RowWriterTrait
     private function write(Closure $changes): void
     {
         try {
-            $this->connection->isTransactionActive() ? $changes() : $this->connection->transactional($changes);
+            $this->rowStorage->transactional($changes);
         } finally {
             $this->gateway->reset();
         }
@@ -47,7 +43,7 @@ trait RowWriterTrait
     {
         $this->write(
             function () use ($table, $id, $values): void {
-                $this->connection->update($table, $values, ['id' => $id]);
+                $this->rowStorage->update($table, ['id' => $id], $values);
                 $this->checkRow($table, $id, $values);
             },
         );
@@ -79,15 +75,16 @@ trait RowWriterTrait
         $row = $values + $row;
         unset($row['id']);
 
-        return $this->rowInserter->insert($table, $row);
+        return $this->rowStorage->insert($table, $row);
     }
 
     /**
      * @param int[] $values
+     * @param array<string, string> $order
      *
      * @return array<int, array<string, mixed>>
      */
-    private function fetchRows(string $table, string $column, array $values, string $order = 'id ASC'): array
+    private function fetchRows(string $table, string $column, array $values, array $order = ['id' => 'ASC']): array
     {
         if (count($values) === 0) {
             return [];
@@ -95,13 +92,7 @@ trait RowWriterTrait
 
         $rows = [];
         foreach (array_chunk($values, 500) as $chunk) {
-            $chunkRows = $this->connection->executeQuery(
-                sprintf('SELECT * FROM %s WHERE %s IN (?) ORDER BY %s', $table, $column, $order),
-                [$chunk],
-                [ArrayParameterType::INTEGER],
-            )->fetchAllAssociative();
-
-            $rows = [...$rows, ...$chunkRows];
+            $rows = [...$rows, ...$this->rowStorage->find($table, [$column => ['in' => $chunk]], $order)];
         }
 
         return $rows;
@@ -113,11 +104,7 @@ trait RowWriterTrait
     private function deleteRows(string $table, string $column, array $values): void
     {
         foreach (array_chunk($values, 500) as $chunk) {
-            $this->connection->executeStatement(
-                sprintf('DELETE FROM %s WHERE %s IN (?)', $table, $column),
-                [$chunk],
-                [ArrayParameterType::INTEGER],
-            );
+            $this->rowStorage->delete($table, [$column => ['in' => $chunk]]);
         }
     }
 }

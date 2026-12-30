@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Persistence\Exponential;
 
-use Doctrine\DBAL\Connection;
-
 use function json_encode;
 use function time;
 
@@ -40,7 +38,7 @@ final class ChangeNotifier
     private bool $changed = false;
 
     public function __construct(
-        private Connection $connection,
+        private RowStorageInterface $rowStorage,
         private Gateway $gateway,
     ) {}
 
@@ -80,7 +78,7 @@ final class ChangeNotifier
         }
 
         $this->insertChange();
-        $this->connection->insert(
+        $this->rowStorage->insertWithoutId(
             'ezpending_actions',
             [
                 'action' => self::ACTION_ONCE,
@@ -105,6 +103,6 @@ final class ChangeNotifier
 
     private function insertChange(): void
     {
-        $this->connection->insert('ezpending_actions', ['action' => self::ACTION_CHANGE, 'created' => time(), 'param' => '']);
+        $this->rowStorage->insertWithoutId('ezpending_actions', ['action' => self::ACTION_CHANGE, 'created' => time(), 'param' => '']);
     }
 }

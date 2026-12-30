@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Persistence\Exponential;
 
-use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Connection;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -54,7 +52,7 @@ final class LayoutVersions
     private array $changedLayouts = [];
 
     public function __construct(
-        private Connection $connection,
+        private RowStorageInterface $rowStorage,
         private Gateway $gateway,
         ?LoggerInterface $logger = null,
     ) {
@@ -84,12 +82,9 @@ final class LayoutVersions
             JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR,
         );
 
-        $version = 1 + (int) $this->connection->fetchOne(
-            'SELECT MAX(version) FROM ' . self::TABLE . ' WHERE layout_identifier = ?',
-            [$identifier],
-        );
+        $version = 1 + $this->rowStorage->findHighest(self::TABLE, 'version', ['layout_identifier' => $identifier]);
 
-        $this->connection->insert(
+        $this->rowStorage->insertWithoutId(
             self::TABLE,
             [
                 'layout_identifier' => $identifier,
@@ -104,12 +99,9 @@ final class LayoutVersions
         );
 
         // MySQL can shorten a value which is too long without an error
-        $storedData = $this->connection->fetchOne(
-            'SELECT data FROM ' . self::TABLE . ' WHERE layout_identifier = ? AND version = ?',
-            [$identifier, $version],
-        );
+        $storedRow = $this->rowStorage->find(self::TABLE, ['layout_identifier' => $identifier, 'version' => $version], [], null, ['data'])[0] ?? null;
 
-        if ($storedData !== $data) {
+        if (($storedRow['data'] ?? null) !== $data) {
             throw ReadOnlyStorageException::cannotStore('the database cannot hold the version which would be replaced');
         }
 
@@ -122,7 +114,7 @@ final class LayoutVersions
      */
     public function removeOldest(): void
     {
-        if (count($this->changedLayouts) === 0 || $this->connection->isTransactionActive()) {
+        if (count($this->changedLayouts) === 0 || $this->rowStorage->isTransactionActive()) {
             return;
         }
 
@@ -137,7 +129,7 @@ final class LayoutVersions
 
             foreach ($changedLayouts as $identifier => $created) {
                 foreach (array_slice($this->gateway->loadLayoutVersions((string) $identifier, $created), $limit) as $versionRow) {
-                    $this->connection->delete(self::TABLE, ['id' => (int) $versionRow['id']]);
+                    $this->rowStorage->delete(self::TABLE, ['id' => (int) $versionRow['id']]);
                 }
             }
         } catch (Throwable $t) {
@@ -193,13 +185,7 @@ final class LayoutVersions
     {
         $rows = [];
         foreach (array_chunk($values, self::MAX_IDS) as $chunk) {
-            $chunkRows = $this->connection->executeQuery(
-                sprintf('SELECT * FROM %s WHERE %s IN (?) ORDER BY id ASC', $table, $column),
-                [$chunk],
-                [ArrayParameterType::INTEGER],
-            )->fetchAllAssociative();
-
-            foreach ($chunkRows as $row) {
+            foreach ($this->rowStorage->find($table, [$column => ['in' => $chunk]], ['id' => 'ASC']) as $row) {
                 $rows[] = array_map(
                     static fn ($value): ?string => $value !== null ? (string) $value : null,
                     array_change_key_case($row, CASE_LOWER),

@@ -17,6 +17,7 @@ use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\ItemVisibilityVoter;
 use Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter;
 use Netgen\Layouts\Persistence\Exponential\PageLifetime;
+use Netgen\Layouts\Persistence\Exponential\SqlRowStorage;
 use Netgen\Layouts\Persistence\Values\Status as PersistenceStatus;
 use Netgen\Layouts\View\View\BlockView;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -49,7 +50,7 @@ final class ExponentialSettingsListenerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->blockSettings = new BlockSettings(new Gateway(self::createStub(Connection::class), new LayoutTypeFilter([])));
+        $this->blockSettings = new BlockSettings(new Gateway(new SqlRowStorage(self::createStub(Connection::class)), new LayoutTypeFilter([])));
         $this->pageLifetime = new PageLifetime();
 
         $localeProvider = self::createStub(LocaleProviderInterface::class);
