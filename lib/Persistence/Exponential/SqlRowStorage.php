@@ -222,7 +222,7 @@ final class SqlRowStorage implements RowStorageInterface
 
                 $types[] = match (true) {
                     $operator !== 'in' => ParameterType::STRING,
-                    array_all($value, is_int(...)) => ArrayParameterType::INTEGER,
+                    array_all($value, static fn (mixed $id): bool => is_int($id)) => ArrayParameterType::INTEGER,
                     default => ArrayParameterType::STRING,
                 };
             }
