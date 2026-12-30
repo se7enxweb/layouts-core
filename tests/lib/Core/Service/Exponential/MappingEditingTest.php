@@ -20,6 +20,8 @@ use Netgen\Layouts\Persistence\Exponential\UuidFactory;
 use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
 use Netgen\Layouts\Persistence\Storage\StorageSelector;
 use Netgen\Layouts\Persistence\TransactionHandlerInterface;
+use Netgen\Layouts\Persistence\Values\LayoutResolver\TargetCreateStruct;
+use Netgen\Layouts\Persistence\Values\Status as PersistenceStatus;
 use Netgen\Layouts\Tests\Core\CoreTestCase;
 use Netgen\Layouts\Tests\Persistence\Exponential\TestCaseTrait;
 use Netgen\Layouts\Transfer\EntityHandler\RuleEntityHandler;
@@ -529,6 +531,30 @@ final class MappingEditingTest extends CoreTestCase
                 self::assertCount(1, $this->getParts($this->loadAllRows(), 'target', 8));
             }
         }
+    }
+
+    /**
+     * The site has the types of the platform too, which compare the path with the siteaccess.
+     */
+    public function testPrefixOfTheWholePathIsOnlyStoredForAllPages(): void
+    {
+        $this->layoutResolverService->createRuleDraft($this->loadRule(8));
+        $draft = $this->layoutResolverHandler->loadRule(8, PersistenceStatus::Draft);
+
+        foreach (['/recipes', ''] as $value) {
+            $this->assertRefused(
+                fn () => $this->layoutResolverHandler->addTarget($draft, TargetCreateStruct::fromArray(['type' => 'path_info_prefix', 'value' => $value])),
+                'Use a target of the "ibexa_semantic_path_info_prefix" type',
+            );
+        }
+
+        $target = $this->layoutResolverHandler->addTarget($draft, TargetCreateStruct::fromArray(['type' => 'path_info_prefix', 'value' => '/']));
+        self::assertSame(['ibexa_semantic_path_info_prefix', '/'], [$target->type, $target->value]);
+
+        $this->assertRefused(
+            fn () => $this->layoutResolverHandler->addTarget($draft, TargetCreateStruct::fromArray(['type' => 'route', 'value' => '/'])),
+            'does not have targets of the "route" type',
+        );
     }
 
     protected function createTargetTypeRegistry(): TargetTypeRegistry

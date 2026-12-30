@@ -106,6 +106,14 @@ final class StorageCapabilities
         return !$this->isLimited();
     }
 
+    /**
+     * Returns if a list can have items, and a query can refer to content, which the site does not have.
+     */
+    public function supportsMissingContent(): bool
+    {
+        return !$this->isLimited();
+    }
+
     public function supports(string $change): bool
     {
         // These depend on the version of the extension

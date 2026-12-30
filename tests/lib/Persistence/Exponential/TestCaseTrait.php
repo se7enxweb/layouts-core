@@ -346,7 +346,7 @@ trait TestCaseTrait
                         ),
                         'ibexa_component_hero' => $this->createBlockDefinition(
                             'ibexa_component_hero',
-                            ['content' => new ParameterType\IntegerType(), 'content_type_identifier' => new ParameterType\IdentifierType()],
+                            ['content' => new ParameterType\IntegerType(), 'content_type_identifier' => new ParameterType\HiddenType()],
                             [],
                         ),
                         'project_block' => $this->createBlockDefinition('project_block', [], ['default' => ['standard']]),

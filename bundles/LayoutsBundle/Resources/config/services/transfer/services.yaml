@@ -10,6 +10,7 @@ services:
             - "@netgen_layouts.collection.registry.item_definition"
             - "@netgen_layouts.collection.registry.query_type"
             - "@netgen_layouts.item.item_loader"
+            - "@netgen_layouts.persistence.storage_capabilities"
         tags:
             - { name: netgen_layouts.transfer.entity_handler, entity_type: layout }
 

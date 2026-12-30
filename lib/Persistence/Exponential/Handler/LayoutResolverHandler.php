@@ -59,6 +59,11 @@ final class LayoutResolverHandler implements LayoutResolverHandlerInterface, Rul
 {
     private const int ROOT_GROUP_ID = 1;
 
+    /**
+     * Targets of the platform for the path with the siteaccess.
+     */
+    private const string PATH_PREFIX_TYPE = 'path_info_prefix';
+
     public function __construct(
         private Gateway $gateway,
         private IdentifierMap $identifierMap,
@@ -419,7 +424,7 @@ final class LayoutResolverHandler implements LayoutResolverHandlerInterface, Rul
     {
         $this->refuseUnlessDraft($rule, 'addTarget');
 
-        $type = $this->identifierMap->getNewTargetType($targetCreateStruct->type);
+        $type = $this->identifierMap->getNewTargetType($targetCreateStruct->type) ?? $this->getTypeForEveryPage($targetCreateStruct);
         if ($type === null) {
             throw ReadOnlyStorageException::cannotStore(sprintf('Exponential does not have targets of the "%s" type', $targetCreateStruct->type));
         }
@@ -557,6 +562,31 @@ final class LayoutResolverHandler implements LayoutResolverHandlerInterface, Rul
         $rule->layoutUuid = $layoutRow !== null ? UuidFactory::createForLayout((string) $layoutRow['identifier']) : null;
 
         return $rule;
+    }
+
+    /**
+     * Exponential compares the path without the siteaccess, and has no type for the path with it. Both begin with "/", so
+     * the target for all pages means the same.
+     *
+     * @throws \Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException If the target is not the one for all pages
+     */
+    private function getTypeForEveryPage(TargetCreateStruct $targetCreateStruct): ?string
+    {
+        if ($targetCreateStruct->type !== self::PATH_PREFIX_TYPE) {
+            return null;
+        }
+
+        if (!is_string($targetCreateStruct->value) || mb_trim($targetCreateStruct->value) !== '/') {
+            throw ReadOnlyStorageException::notSaved(
+                sprintf(
+                    'targets of the "%s" type can only have the value "/", because Exponential compares the path without the siteaccess. Use a target of the "%s" type, which does the same',
+                    self::PATH_PREFIX_TYPE,
+                    $this->identifierMap->getTargetType(self::PATH_PREFIX_TYPE),
+                ),
+            );
+        }
+
+        return self::PATH_PREFIX_TYPE;
     }
 
     /**

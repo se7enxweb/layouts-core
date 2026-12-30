@@ -65,6 +65,8 @@ final class ParameterDenormalizerTest extends TestCase
 
         yield 'no text' => [new ParameterType\TextLineType(), null, ['param' => '']];
 
+        yield 'hidden' => [new ParameterType\HiddenType(), 'ng_component_hero', ['param' => 'ng_component_hero']];
+
         yield 'integer' => [new ParameterType\IntegerType(), 42, ['param' => '42']];
 
         yield 'zero' => [new ParameterType\IntegerType(), 0, ['param' => '0']];
@@ -121,6 +123,8 @@ final class ParameterDenormalizerTest extends TestCase
         yield 'date' => [new ParameterType\DateTimeType(), 'param', ['datetime' => '2026-01-01 00:00:00', 'timezone' => 'UTC']];
 
         yield 'list' => [new ParameterType\ChoiceType(), 'param', ['a', 'b']];
+
+        yield 'hidden list' => [new ParameterType\HiddenType(), 'param', ['a', 'b']];
 
         yield 'unknown parameter' => [new ParameterType\TextLineType(), 'other', 'value'];
     }

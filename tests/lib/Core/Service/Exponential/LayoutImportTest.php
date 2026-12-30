@@ -5,11 +5,23 @@ declare(strict_types=1);
 namespace Netgen\Layouts\Tests\Core\Service\Exponential;
 
 use Netgen\Layouts\API\Values\Block\Block;
+use Netgen\Layouts\API\Values\Collection\Collection;
+use Netgen\Layouts\Collection\Item\ItemDefinition;
+use Netgen\Layouts\Collection\QueryType\QueryType;
+use Netgen\Layouts\Collection\Registry\ItemDefinitionRegistry;
+use Netgen\Layouts\Collection\Registry\QueryTypeRegistry;
 use Netgen\Layouts\Exception\RuntimeException;
+use Netgen\Layouts\Item\CmsItem;
+use Netgen\Layouts\Item\CmsItemInterface;
+use Netgen\Layouts\Item\NullCmsItem;
 use Netgen\Layouts\Layout\Registry\LayoutTypeRegistry;
 use Netgen\Layouts\Layout\Type\LayoutType;
 use Netgen\Layouts\Layout\Type\Zone;
+use Netgen\Layouts\Parameters\ParameterDefinition;
+use Netgen\Layouts\Parameters\ParameterType;
 use Netgen\Layouts\Persistence\Doctrine\TransactionHandler;
+use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
+use Netgen\Layouts\Persistence\Storage\StorageSelector;
 use Netgen\Layouts\Persistence\TransactionHandlerInterface;
 use Netgen\Layouts\Tests\Core\CoreTestCase;
 use Netgen\Layouts\Tests\Persistence\Exponential\TestCaseTrait;
@@ -79,6 +91,99 @@ final class LayoutImportTest extends CoreTestCase
         $this->import(['de_DE', 'en_GB'], ['de_DE', 'en_GB'], ['en_GB' => ['title' => 'Title', 'tag' => 'h2']]);
     }
 
+    public function testItems(): void
+    {
+        $collection = $this->importList(['items' => [$this->getItemData(0, 'known')]]);
+
+        self::assertCount(1, $collection->items);
+        self::assertSame(152, $collection->getItem(0)?->value);
+    }
+
+    public function testItemOfMissingContentIsRefused(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('The site does not have the content with the remote ID "unknown" (ibexa_location) for the item "item-1" of a list, at position 1');
+
+        $this->importList(['items' => [$this->getItemData(0, 'known'), $this->getItemData(1, 'unknown')]]);
+    }
+
+    public function testItemWithoutContentInTheFileIsRefused(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('There is no content in the file for the item "item-3" of a list, at position 3');
+
+        $this->importList(['items' => [$this->getItemData(3, null)]]);
+    }
+
+    public function testQuery(): void
+    {
+        $collection = $this->importList(['query' => $this->getQueryData(false, 'known')]);
+
+        self::assertSame(152, $collection->query?->getParameter('parent_location_id')->value);
+    }
+
+    public function testQueryWithMissingContentIsRefused(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('The site does not have the content with the remote ID "unknown", which a query uses in "parent_location_id"');
+
+        $this->importList(['query' => $this->getQueryData(false, 'unknown')]);
+    }
+
+    public function testMissingContentWhichIsNotUsedIsNoError(): void
+    {
+        self::assertTrue($this->importList(['query' => $this->getQueryData(true, 'unknown')])->hasQuery);
+    }
+
+    protected function createItemDefinitionRegistry(): ItemDefinitionRegistry
+    {
+        return new ItemDefinitionRegistry(['ibexa_location' => ItemDefinition::fromArray(['valueType' => 'ibexa_location', 'configDefinitions' => []])]);
+    }
+
+    /**
+     * The type of the location finds it by its remote ID, as the one which comes with the content kernel.
+     */
+    protected function createQueryTypeRegistry(): QueryTypeRegistry
+    {
+        $locationType = new class extends ParameterType {
+            public static function getIdentifier(): string
+            {
+                return 'ibexa_location';
+            }
+
+            public function import(ParameterDefinition $parameterDefinition, mixed $value): ?int
+            {
+                return $value === 'known' ? 152 : null;
+            }
+
+            protected function getValueConstraints(ParameterDefinition $parameterDefinition, mixed $value): array
+            {
+                return [];
+            }
+        };
+
+        return new QueryTypeRegistry(
+            [
+                'ibexa_content_search' => QueryType::fromArray(
+                    [
+                        'type' => 'ibexa_content_search',
+                        'isEnabled' => true,
+                        'parameterDefinitions' => $this->createParameterDefinitions(
+                            [
+                                'use_current_location' => [
+                                    new ParameterType\Compound\BooleanType(),
+                                    ['reverse' => true],
+                                    false,
+                                    ['parent_location_id' => $locationType],
+                                ],
+                            ],
+                        ),
+                    ],
+                ),
+            ],
+        );
+    }
+
     protected function createTransactionHandler(): TransactionHandlerInterface
     {
         return new TransactionHandler($this->databaseConnection);
@@ -93,8 +198,69 @@ final class LayoutImportTest extends CoreTestCase
      */
     private function import(array $layoutLocales, array $blockLocales, array $parameters): Block
     {
+        return $this->importLayout(
+            $layoutLocales,
+            [
+                'definition_identifier' => 'title',
+                'available_locales' => $blockLocales,
+                'view_type' => 'title',
+                'name' => 'Title',
+                'parameters' => $parameters,
+                'collections' => [],
+            ],
+        );
+    }
+
+    /**
+     * Imports a layout with one list, and returns what the published list shows.
+     *
+     * @param array<string, mixed> $collection
+     */
+    private function importList(array $collection): Collection
+    {
+        return $this->importLayout(
+            ['en_GB'],
+            [
+                'definition_identifier' => 'list',
+                'available_locales' => ['en_GB'],
+                'view_type' => 'list',
+                'name' => 'List',
+                'parameters' => ['en_GB' => []],
+                'collections' => ['default' => $collection + ['main_locale' => 'en_GB', 'offset' => 0, 'limit' => null, 'items' => [], 'slots' => [], 'query' => null]],
+            ],
+        )->getCollection('default');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function getItemData(int $position, ?string $remoteId): array
+    {
+        return ['id' => 'item-' . $position, 'position' => $position, 'value' => $remoteId, 'value_type' => 'ibexa_location', 'view_type' => null, 'configuration' => []];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function getQueryData(bool $useCurrentLocation, string $remoteId): array
+    {
+        return ['query_type' => 'ibexa_content_search', 'parameters' => ['en_GB' => ['use_current_location' => $useCurrentLocation, 'parent_location_id' => $remoteId]]];
+    }
+
+    /**
+     * @param string[] $layoutLocales
+     * @param array<string, mixed> $block
+     */
+    private function importLayout(array $layoutLocales, array $block): Block
+    {
         $layoutType = LayoutType::fromArray(
             ['identifier' => 'layout_2', 'isEnabled' => true, 'zones' => ['main' => Zone::fromArray(['identifier' => 'main'])]],
+        );
+
+        $this->cmsItemLoaderStub->method('loadByRemoteId')->willReturnCallback(
+            static fn (int|string $remoteId, string $valueType): CmsItemInterface => $remoteId === 'known' ?
+                CmsItem::fromArray(['value' => 152, 'remoteId' => $remoteId, 'valueType' => $valueType]) :
+                new NullCmsItem($valueType),
         );
 
         $handler = new LayoutEntityHandler(
@@ -106,6 +272,7 @@ final class LayoutImportTest extends CoreTestCase
             $this->itemDefinitionRegistry,
             $this->queryTypeRegistry,
             $this->cmsItemLoaderStub,
+            new StorageCapabilities(new StorageSelector($this->gateway, StorageSelector::STORAGE_EXPONENTIAL), $this->gateway, $this->identifierMap),
         );
 
         $layout = $handler->importEntity(
@@ -122,19 +289,13 @@ final class LayoutImportTest extends CoreTestCase
                         'identifier' => 'main',
                         'linked_zone' => null,
                         'blocks' => [
-                            [
-                                'definition_identifier' => 'title',
+                            $block + [
                                 'is_translatable' => true,
                                 'is_always_available' => true,
                                 'main_locale' => 'en_GB',
-                                'available_locales' => $blockLocales,
-                                'view_type' => 'title',
                                 'item_view_type' => 'standard',
-                                'name' => 'Title',
                                 'placeholders' => [],
-                                'parameters' => $parameters,
                                 'configuration' => [],
-                                'collections' => [],
                             ],
                         ],
                     ],

@@ -49,6 +49,16 @@ final class ReferenceResolver
     }
 
     /**
+     * Returns the ID or remote ID of the location for which the stored location ID stands, or null if it stands for itself.
+     */
+    public function getMappedLocation(int $locationId): ?string
+    {
+        $mappedId = (string) ($this->locationMap[$locationId] ?? '');
+
+        return $mappedId !== '' && $mappedId !== (string) $locationId ? $mappedId : null;
+    }
+
+    /**
      * Returns the ID of the content for the content ID stored in the component block.
      */
     public function resolveComponentContentId(int $contentId): ?int
