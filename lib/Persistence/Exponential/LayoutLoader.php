@@ -106,7 +106,7 @@ final class LayoutLoader
         // Blocks of a draft can be translated to any language of the site, the languages do not belong to the layout
         foreach ($rows as $row) {
             if ((int) $row['status'] === Gateway::STATUS_DRAFT && $this->gateway->hasBlockTranslations()) {
-                $languages[(int) $row['id']] = [...$languages[(int) $row['id']] ?? [], ...$this->gateway->loadLanguageCodes()];
+                $languages[(int) $row['id']] = [...$languages[(int) $row['id']] ?? [], ...$this->gateway->loadLanguageCodes() ?? []];
             }
         }
 

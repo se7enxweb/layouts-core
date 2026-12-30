@@ -52,10 +52,17 @@ final class LocaleMapper
 
     /**
      * Returns the code of the language of the site which has the provided locale, or null if there is none.
+     *
+     * It is only needed to store something, so a database without a table with languages is an error here. Layouts are
+     * still shown on such a site, in the default locale.
+     *
+     * @throws \Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException If the database has no table with languages
      */
     public function getLanguageCode(string $locale): ?string
     {
-        foreach ($this->gateway->loadLanguageCodes() as $languageCode) {
+        $this->gateway->getExistingTable(TableNames::LANGUAGES);
+
+        foreach ($this->gateway->loadLanguageCodes() ?? [] as $languageCode) {
             if ($this->convert($languageCode) === $locale) {
                 return $languageCode;
             }

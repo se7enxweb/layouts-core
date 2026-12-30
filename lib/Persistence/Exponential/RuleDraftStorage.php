@@ -97,7 +97,7 @@ final class RuleDraftStorage
         $draft['modified'] = time();
         $value = json_encode($draft, JSON_THROW_ON_ERROR);
         $name = self::NAME_PREFIX . $ruleId;
-        $this->rowStorage->insertWithoutId('ezsite_data', ['name' => $name, 'value' => $value]);
+        $this->rowStorage->insertWithoutId($this->gateway->getExistingTable(TableNames::SITE_DATA), ['name' => $name, 'value' => $value]);
         $this->gateway->reset();
 
         // MySQL can shorten a value which is too long without an error. Drafts of other mappings can begin with the same
@@ -109,7 +109,7 @@ final class RuleDraftStorage
 
     public function delete(int $ruleId): void
     {
-        $this->rowStorage->delete('ezsite_data', ['name' => self::NAME_PREFIX . $ruleId]);
+        $this->rowStorage->delete($this->gateway->getExistingTable(TableNames::SITE_DATA), ['name' => self::NAME_PREFIX . $ruleId]);
         $this->gateway->reset();
     }
 
@@ -118,7 +118,7 @@ final class RuleDraftStorage
      */
     public function lock(int $ruleId): void
     {
-        $this->rowStorage->lock('ezsite_data', ['name' => self::NAME_PREFIX . $ruleId], 'name');
+        $this->rowStorage->lock($this->gateway->getExistingTable(TableNames::SITE_DATA), ['name' => self::NAME_PREFIX . $ruleId], 'name');
         $this->gateway->reset();
     }
 }

@@ -26,6 +26,11 @@ With `auto`, the database is asked for this once in a request, before layouts ar
 a site with layouts in `nglayouts_*` tables. If the database does not answer, `nglayouts_*` tables are used, and the error is
 written to the log. A site which does not share its database with Exponential can avoid the question with `storage: platform`.
 
+With `explayouts_*` tables, languages, content and locations are read from the tables of the platform, under the names which it
+uses in the database: `ibexa_*` since version 5, those of Exponential (`ezcontentobject`) before, or when the platform is
+set to share the database of Exponential. The site data is read from `ezsite_data`, and from `ibexa_site_data` if there is no
+such table. If a table is missing, layouts are still shown and the log has a warning. A change which needs it is refused.
+
 A change made in Exponential does not purge the HTTP cache in front of the platform by default. The pages whose layout is read
 from `explayouts_*` tables are therefore kept in shared caches for at most a minute. The limit is in seconds, and
 `null` turns it off:
@@ -80,7 +85,7 @@ Mappings can have the targets and conditions which Exponential knows: a location
 path, and the siteaccess, the content type, a query or route parameter and the time. Exponential has no groups of
 mappings and no descriptions. A mapping which has other conditions keeps them and is not used here.
 
-Exponential has no drafts of mappings. A draft is therefore kept in the table `ezsite_data`, in an entry of its own
+Exponential has no drafts of mappings. A draft is therefore kept in the site data, in an entry of its own
 (`explayouts_rule_draft_<id>`), until it is published or discarded. If the mapping was changed or deleted in Exponential
 in the meantime, the draft is not published. Drafts which nobody changed for 30 days are deleted when another one is
 saved. A mapping which waits for a layout is enabled by Exponential when that layout is published, and only its targets

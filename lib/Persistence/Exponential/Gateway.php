@@ -65,6 +65,8 @@ final class Gateway
      */
     private const array REFERENCED_TABLES = ['explayouts_zone', 'explayouts_block', 'explayouts_collection'];
 
+    private TableNames $tableNames;
+
     private ?RowCache $rowCache = null;
 
     /**
@@ -88,7 +90,10 @@ final class Gateway
         private RowStorageInterface $rowStorage,
         private LayoutTypeFilter $layoutTypeFilter,
         private ?RequestStack $requestStack = null,
-    ) {}
+        ?TableNames $tableNames = null,
+    ) {
+        $this->tableNames = $tableNames ?? new TableNames($rowStorage);
+    }
 
     /**
      * Returns if the database can have platform tables. If not, all layouts are in the tables of Exponential Layouts.
@@ -96,6 +101,16 @@ final class Gateway
     public function canHavePlatformTables(): bool
     {
         return $this->rowStorage->canHavePlatformTables();
+    }
+
+    /**
+     * Returns the name of a table which Exponential and the platform have in common, to store something.
+     *
+     * @throws \Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException If the database does not have the table
+     */
+    public function getExistingTable(string $table): string
+    {
+        return $this->tableNames->getExisting($table);
     }
 
     /**
@@ -129,6 +144,7 @@ final class Gateway
     public function reset(): void
     {
         $this->tables = [];
+        $this->tableNames->reset();
         $this->rowCache = null;
         $this->usedVersionIds = [];
         $this->versionRows = null;
@@ -259,7 +275,7 @@ final class Gateway
      */
     public function loadSharedSettings(): array
     {
-        $row = $this->findInOptionalTable('ezsite_data', ['name' => self::SHARED_SETTINGS])[0] ?? null;
+        $row = $this->findInCommonTable(TableNames::SITE_DATA, ['name' => self::SHARED_SETTINGS])[0] ?? null;
         $settings = json_decode((string) ($row['value'] ?? ''), true);
 
         return is_array($settings) ? $settings : [];
@@ -652,16 +668,16 @@ final class Gateway
     }
 
     /**
-     * Returns the codes of the languages of the site, the default one first.
+     * Returns the codes of the languages of the site, the default one first, or null if the database has no table with
+     * languages.
      *
-     * @return string[]
+     * @return string[]|null
      */
-    public function loadLanguageCodes(): array
+    public function loadLanguageCodes(): ?array
     {
-        return array_map(
-            static fn (array $row): string => (string) $row['locale'],
-            $this->findInOptionalTable('ezcontent_language', ['disabled' => 0], ['id' => 'ASC'], null, ['locale']),
-        );
+        $rows = $this->findInCommonTable(TableNames::LANGUAGES, ['disabled' => 0], ['id' => 'ASC'], ['locale']);
+
+        return $rows !== null ? array_map(static fn (array $row): string => (string) $row['locale'], $rows) : null;
     }
 
     /**
@@ -697,7 +713,7 @@ final class Gateway
      */
     public function hasSiteData(string $name): bool
     {
-        return count($this->findInOptionalTable('ezsite_data', ['name' => $name], [], null, ['name'])) > 0;
+        return count($this->findInCommonTable(TableNames::SITE_DATA, ['name' => $name], [], ['name']) ?? []) > 0;
     }
 
     /**
@@ -708,7 +724,7 @@ final class Gateway
     public function loadSiteData(string $prefix): array
     {
         $values = [];
-        foreach ($this->findInOptionalTable('ezsite_data', ['name' => ['prefix' => $prefix]], ['name' => 'ASC'], null, ['name', 'value']) as $row) {
+        foreach ($this->findInCommonTable(TableNames::SITE_DATA, ['name' => ['prefix' => $prefix]], ['name' => 'ASC'], ['name', 'value']) ?? [] as $row) {
             // The underscore stands for any character in SQL
             if (str_starts_with((string) $row['name'], $prefix)) {
                 $values[(string) $row['name']] = (string) $row['value'];
@@ -741,7 +757,7 @@ final class Gateway
      */
     public function loadLocationIdByRemoteId(string $remoteId): ?int
     {
-        $row = $this->findInOptionalTable('ezcontentobject_tree', ['remote_id' => $remoteId], [], null, ['node_id'])[0] ?? null;
+        $row = $this->findInCommonTable(TableNames::LOCATIONS, ['remote_id' => $remoteId], [], ['node_id'])[0] ?? null;
 
         return $row !== null ? (int) $row['node_id'] : null;
     }
@@ -751,21 +767,21 @@ final class Gateway
      */
     public function loadMainLocationId(int $contentId): ?int
     {
-        $row = $this->findInOptionalTable('ezcontentobject_tree', ['contentobject_id' => $contentId], [], null, ['main_node_id'])[0] ?? null;
+        $row = $this->findInCommonTable(TableNames::LOCATIONS, ['contentobject_id' => $contentId], [], ['main_node_id'])[0] ?? null;
 
         return $row !== null ? (int) $row['main_node_id'] : null;
     }
 
     public function loadContentIdByRemoteId(string $remoteId): ?int
     {
-        $row = $this->findInOptionalTable('ezcontentobject', ['remote_id' => $remoteId], [], null, ['id'])[0] ?? null;
+        $row = $this->findInCommonTable(TableNames::CONTENT, ['remote_id' => $remoteId], [], ['id'])[0] ?? null;
 
         return $row !== null ? (int) $row['id'] : null;
     }
 
     public function contentExists(int $contentId): bool
     {
-        return count($this->findInOptionalTable('ezcontentobject', ['id' => $contentId], [], null, ['id'])) > 0;
+        return count($this->findInCommonTable(TableNames::CONTENT, ['id' => $contentId], [], ['id']) ?? []) > 0;
     }
 
     /**
@@ -937,6 +953,20 @@ final class Gateway
     private function findInOptionalTable(string $table, array $conditions = [], array $order = [], ?int $limit = null, array $columns = []): array
     {
         return $this->readOptionalTable($table, fn (): array => $this->find($table, $conditions, $order, $limit, $columns));
+    }
+
+    /**
+     * Returns null if the database does not have the table, which Exponential and the platform have in common.
+     *
+     * @param array<string, mixed> $conditions
+     * @param array<string, string> $order
+     * @param string[] $columns
+     *
+     * @return array<int, array<string, mixed>>|null
+     */
+    private function findInCommonTable(string $table, array $conditions, array $order = [], array $columns = []): ?array
+    {
+        return $this->tableNames->read($table, fn (string $name): array => $this->find($name, $conditions, $order, null, $columns));
     }
 
     /**
