@@ -17,9 +17,12 @@ use Netgen\Layouts\Persistence\Exponential\Handler\LayoutResolverHandler;
 use Netgen\Layouts\Persistence\Exponential\RuleDraftStorage;
 use Netgen\Layouts\Persistence\Exponential\RuleWriter;
 use Netgen\Layouts\Persistence\Exponential\UuidFactory;
+use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
+use Netgen\Layouts\Persistence\Storage\StorageSelector;
 use Netgen\Layouts\Persistence\TransactionHandlerInterface;
 use Netgen\Layouts\Tests\Core\CoreTestCase;
 use Netgen\Layouts\Tests\Persistence\Exponential\TestCaseTrait;
+use Netgen\Layouts\Transfer\EntityHandler\RuleEntityHandler;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Uid\Uuid;
@@ -180,6 +183,36 @@ final class MappingEditingTest extends CoreTestCase
         $rules = $this->layoutResolverService->loadRulesFromGroup($this->loadGroup());
         self::assertCount(8, $rules);
         self::assertSame(9, $this->getRuleIds()[7]);
+    }
+
+    public function testImportedRuleGetsItsUuidFromExponential(): void
+    {
+        $handler = new RuleEntityHandler(
+            $this->layoutResolverService,
+            $this->targetTypeRegistry,
+            $this->conditionTypeRegistry,
+            new StorageCapabilities(new StorageSelector($this->gateway, StorageSelector::STORAGE_EXPONENTIAL)),
+        );
+
+        $rule = $handler->importEntity(
+            [
+                'id' => 'eeeeeeee-1111-4111-8111-eeeeeeeeeeee',
+                'rule_group_id' => RuleGroup::ROOT_UUID,
+                'layout_id' => self::SHARED_UUID,
+                'is_enabled' => true,
+                'priority' => 77,
+                'description' => '',
+                'targets' => [['type' => 'ibexa_semantic_path_info', 'value' => '/recipes']],
+                'conditions' => [],
+            ],
+            true,
+        );
+
+        self::assertTrue($rule->isPublished);
+        self::assertSame(UuidFactory::create(UuidFactory::TYPE_RULE, 9), $rule->id->toString());
+        self::assertSame(self::SHARED_UUID, $rule->layout?->id->toString());
+        self::assertSame(['/recipes'], $this->getTargetValues($rule));
+        self::assertSame('77', $this->loadAllRows()['explayouts_rule'][9]['priority']);
     }
 
     public function testNewRuleTakesItsPartsWithIt(): void

@@ -19,6 +19,7 @@ services:
             - "@netgen_layouts.api.service.layout_resolver"
             - "@netgen_layouts.layout.resolver.registry.target_type"
             - "@netgen_layouts.layout.resolver.registry.condition_type"
+            - "@netgen_layouts.persistence.storage_capabilities"
         tags:
             - { name: netgen_layouts.transfer.entity_handler, entity_type: rule }
 

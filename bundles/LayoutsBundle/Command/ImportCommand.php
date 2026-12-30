@@ -74,7 +74,7 @@ final class ImportCommand extends Command
             $this->io->caution('Import completed with errors.') :
             $this->io->success('Import completed successfully.');
 
-        return Command::SUCCESS;
+        return $errorCount > 0 ? Command::FAILURE : Command::SUCCESS;
     }
 
     /**
@@ -83,6 +83,7 @@ final class ImportCommand extends Command
     private function importData(string $data, ImportMode $mode): int
     {
         $errorCount = 0;
+        $hasNewUuids = false;
         $importOptions = new ImportOptions()
             ->setMode($mode);
 
@@ -101,13 +102,17 @@ final class ImportCommand extends Command
             }
 
             if ($result instanceof SuccessResult) {
+                $uuid = $result->entityId->toString();
+                $isNewUuid = $uuid !== $result->data['id'];
+                $hasNewUuids = $hasNewUuids || $isNewUuid;
+
                 $this->io->note(
                     sprintf(
                         'Imported %1$s #%2$d into %1$s UUID %3$s',
                         $result->entityType,
                         $index + 1,
-                        $result->entityId->toString(),
-                    ),
+                        $uuid,
+                    ) . ($isNewUuid ? sprintf(', it has the UUID %s in the file', $result->data['id']) : ''),
                 );
 
                 continue;
@@ -120,6 +125,10 @@ final class ImportCommand extends Command
 
                 ++$errorCount;
             }
+        }
+
+        if ($hasNewUuids && $mode !== ImportMode::Copy) {
+            $this->io->warning('The storage of this site gives its own UUIDs, so some entities do not have the UUID which they have in the file. They will be created again if the file is imported again.');
         }
 
         return $errorCount;
