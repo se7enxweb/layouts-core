@@ -47,3 +47,54 @@ jobs:
           ignore-cache: 'yes'
 
       - run: php tests/application/bin/console doctrine:migrations:migrate --no-interaction --no-debug --env=prod --configuration=migrations/doctrine.yaml --ansi -vv
+
+  other-databases:
+    name: Migrations on ${{ matrix.db }} (DBAL ${{ matrix.dbal }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { db: 'sqlite', dbal: '^4.4' }
+          - { db: 'sqlite', dbal: '^3.10' }
+          - { db: 'postgres:14', dbal: '^3.10' }
+          - { db: 'postgres:16', dbal: '^4.4' }
+          - { db: 'mysql:8.4', dbal: '^4.4' }
+          - { db: 'mariadb:lts', dbal: '^4.4' }
+
+    steps:
+      - uses: actions/checkout@v6
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+
+      - run: |
+          docker run -d --name db -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=testdb ${{ matrix.db }}
+          timeout 120 sh -c 'until docker exec db pg_isready -h 127.0.0.1 -d testdb; do sleep 2; done'
+          echo "DATABASE=pgsql://postgres:postgres@127.0.0.1/testdb" >> $GITHUB_ENV
+        if: ${{ startsWith(matrix.db, 'postgres') }}
+
+      - run: |
+          docker run -d --name db -p 3306:3306 -e MYSQL_ALLOW_EMPTY_PASSWORD=yes -e MYSQL_DATABASE=testdb -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=yes -e MARIADB_DATABASE=testdb ${{ matrix.db }}
+          timeout 120 sh -c 'until docker exec db sh -c "\$(command -v mariadb || command -v mysql) -h127.0.0.1 -uroot -e \"select 1\" testdb"; do sleep 2; done'
+          echo "DATABASE=mysql://root@127.0.0.1/testdb" >> $GITHUB_ENV
+        if: ${{ startsWith(matrix.db, 'mysql') || startsWith(matrix.db, 'mariadb') }}
+
+      # Install Flex as a global dependency to enable usage of extra.symfony.require
+      # while keeping Flex recipes from applying
+      - run: composer global config --no-plugins allow-plugins.symfony/flex true
+      - run: composer global require --no-scripts symfony/flex
+
+      - run: composer config extra.symfony.require ~8.1.0
+      - run: composer require --no-update "doctrine/dbal:${{ matrix.dbal }}"
+
+      - uses: ramsey/composer-install@v3
+        with:
+          dependency-versions: highest
+          composer-options: '--prefer-dist'
+          ignore-cache: 'yes'
+
+      # Names every test, also those which are skipped on this database
+      - run: vendor/bin/phpunit --testdox tests/lib/Migrations
