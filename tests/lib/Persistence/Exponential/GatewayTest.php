@@ -35,7 +35,7 @@ final class GatewayTest extends TestCase
 
         $this->plainGateway = $this->gateway;
         $this->requestStack = new RequestStack();
-        $this->gateway = new Gateway($this->databaseConnection, new LayoutTypeFilter(['admin_', 'mail_']), $this->requestStack);
+        $this->gateway = new Gateway($this->rowStorage, new LayoutTypeFilter(['admin_', 'mail_']), $this->requestStack);
     }
 
     protected function tearDown(): void

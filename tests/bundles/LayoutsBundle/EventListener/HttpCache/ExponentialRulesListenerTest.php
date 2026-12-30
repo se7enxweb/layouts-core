@@ -11,6 +11,7 @@ use Netgen\Layouts\API\Values\Block\Block;
 use Netgen\Layouts\API\Values\Layout\Layout;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter;
+use Netgen\Layouts\Persistence\Exponential\SqlRowStorage;
 use Netgen\Layouts\Persistence\Storage\StorageSelector;
 use Netgen\Layouts\View\View\BlockView;
 use Netgen\Layouts\View\View\LayoutView;
@@ -96,7 +97,7 @@ final class ExponentialRulesListenerTest extends TestCase
         $request->attributes->add($attributes);
 
         $listener = new ExponentialRulesListener(
-            new StorageSelector(new Gateway(self::createStub(Connection::class), new LayoutTypeFilter([])), $storage),
+            new StorageSelector(new Gateway(new SqlRowStorage(self::createStub(Connection::class)), new LayoutTypeFilter([])), $storage),
             $responseTagger,
         );
 

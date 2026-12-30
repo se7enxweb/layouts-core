@@ -10,6 +10,7 @@ use Doctrine\DBAL\Result;
 use Netgen\Bundle\LayoutsDebugBundle\DataCollector\LayoutsDataCollector;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter;
+use Netgen\Layouts\Persistence\Exponential\SqlRowStorage;
 use Netgen\Layouts\Persistence\Handler\BlockHandlerInterface;
 use Netgen\Layouts\Persistence\Handler\CollectionHandlerInterface;
 use Netgen\Layouts\Persistence\Handler\LayoutHandlerInterface;
@@ -141,7 +142,7 @@ final class HandlerTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->expects(self::never())->method(self::anything());
 
-        $selector = new StorageSelector(new Gateway($connection, new LayoutTypeFilter([])));
+        $selector = new StorageSelector(new Gateway(new SqlRowStorage($connection), new LayoutTypeFilter([])));
 
         new LayoutHandler(
             self::createStub(LayoutHandlerInterface::class),
@@ -156,7 +157,7 @@ final class HandlerTest extends TestCase
         $connection->method('getDatabasePlatform')->willReturn(new SQLitePlatform());
         $connection->expects(self::once())->method('executeQuery')->willReturnCallback($this->createAnswer(true));
 
-        $selector = new StorageSelector(new Gateway($connection, new LayoutTypeFilter([])));
+        $selector = new StorageSelector(new Gateway(new SqlRowStorage($connection), new LayoutTypeFilter([])));
 
         self::assertFalse($selector->useExponential());
         self::assertFalse($selector->useExponential());
@@ -164,7 +165,7 @@ final class HandlerTest extends TestCase
 
     private function createSelector(bool $platformHasLayouts): StorageSelector
     {
-        return new StorageSelector(new Gateway($this->createConnection($platformHasLayouts), new LayoutTypeFilter([])));
+        return new StorageSelector(new Gateway(new SqlRowStorage($this->createConnection($platformHasLayouts)), new LayoutTypeFilter([])));
     }
 
     private function createConnection(bool $platformHasLayouts): Connection

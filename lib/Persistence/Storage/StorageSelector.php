@@ -22,6 +22,9 @@ use function sprintf;
  * The answer is worked out on the first use of layouts in a request, with a single one row query on a site
  * which has its layouts in platform tables. It is kept for the request, and nothing is asked if the storage is configured.
  *
+ * On a database which cannot have platform tables, the layouts are always in the tables of Exponential Layouts, and
+ * nothing is asked.
+ *
  * If the database does not answer, platform tables are used, as on a site without Exponential.
  */
 final class StorageSelector
@@ -71,6 +74,10 @@ final class StorageSelector
 
     private function hasOnlyExponentialLayouts(): bool
     {
+        if (!$this->gateway->canHavePlatformTables()) {
+            return true;
+        }
+
         try {
             return !$this->gateway->hasPlatformLayouts() && $this->gateway->hasSiteLayouts();
         } catch (Exception $e) {

@@ -19,6 +19,7 @@ use Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter;
 use Netgen\Layouts\Persistence\Exponential\ParameterDenormalizer;
 use Netgen\Layouts\Persistence\Exponential\ParameterNormalizer;
 use Netgen\Layouts\Persistence\Exponential\ReferenceResolver;
+use Netgen\Layouts\Persistence\Exponential\SqlRowStorage;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -36,7 +37,7 @@ final class ParameterDenormalizerTest extends TestCase
     protected function setUp(): void
     {
         $this->normalizer = new ParameterNormalizer(
-            new ReferenceResolver(new Gateway(self::createStub(Connection::class), new LayoutTypeFilter([])), [190 => 200]),
+            new ReferenceResolver(new Gateway(new SqlRowStorage(self::createStub(Connection::class)), new LayoutTypeFilter([])), [190 => 200]),
         );
 
         $this->denormalizer = new ParameterDenormalizer($this->normalizer);

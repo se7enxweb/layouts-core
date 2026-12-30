@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Netgen\Layouts\Persistence\Exponential;
 
 use Closure;
-use Doctrine\DBAL\Connection;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
 
 use function array_diff_key;
@@ -34,15 +33,13 @@ final class RuleWriter
     use RowWriterTrait;
 
     public function __construct(
-        Connection $connection,
+        RowStorageInterface $rowStorage,
         Gateway $gateway,
         private RuleDraftStorage $draftStorage,
         private ChangeNotifier $changeNotifier,
-        ?RowInserterInterface $rowInserter = null,
     ) {
-        $this->connection = $connection;
+        $this->rowStorage = $rowStorage;
         $this->gateway = $gateway;
-        $this->rowInserter = $rowInserter ?? new RowInserter($connection);
     }
 
     /**
@@ -141,7 +138,7 @@ final class RuleWriter
                     );
                 } else {
                     $this->checkState($ruleId, (string) $draft['state']);
-                    $this->connection->update('explayouts_rule', ['layout_id' => (int) $draft['layout_id']], ['id' => $ruleId]);
+                    $this->rowStorage->update('explayouts_rule', ['id' => $ruleId], ['layout_id' => (int) $draft['layout_id']]);
                 }
 
                 [$targetRows, $conditionRows] = $this->loadParts($publishedId);
@@ -210,7 +207,7 @@ final class RuleWriter
                     return;
                 }
 
-                $this->connection->update('explayouts_rule', $changedValues, ['id' => $ruleId]);
+                $this->rowStorage->update('explayouts_rule', ['id' => $ruleId], $changedValues);
                 $this->changeNotifier->rulesChanged();
             },
         );
@@ -302,7 +299,7 @@ final class RuleWriter
             $values = array_diff_key($draftRow, ['id' => 0, 'rule_id' => 0]);
 
             if (isset($unusedRows[$id])) {
-                $this->connection->update($table, $values, ['id' => $id]);
+                $this->rowStorage->update($table, ['id' => $id], $values);
                 unset($unusedRows[$id]);
             } else {
                 $id = $this->insertCopy($table, $values, ['rule_id' => $ruleId]);
@@ -322,7 +319,7 @@ final class RuleWriter
     private function lockRule(int $ruleId): void
     {
         if (!RuleDraftStorage::isTemporaryId($ruleId)) {
-            $this->connection->executeStatement('UPDATE explayouts_rule SET priority = priority WHERE id = ?', [$ruleId]);
+            $this->rowStorage->lock('explayouts_rule', ['id' => $ruleId], 'priority');
         }
 
         $this->gateway->reset();

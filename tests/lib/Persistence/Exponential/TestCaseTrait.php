@@ -45,9 +45,11 @@ use Netgen\Layouts\Persistence\Exponential\LocaleMapper;
 use Netgen\Layouts\Persistence\Exponential\ParameterDenormalizer;
 use Netgen\Layouts\Persistence\Exponential\ParameterNormalizer;
 use Netgen\Layouts\Persistence\Exponential\ReferenceResolver;
+use Netgen\Layouts\Persistence\Exponential\RowStorageInterface;
 use Netgen\Layouts\Persistence\Exponential\RuleDraftStorage;
 use Netgen\Layouts\Persistence\Exponential\RuleMatcher;
 use Netgen\Layouts\Persistence\Exponential\RuleWriter;
+use Netgen\Layouts\Persistence\Exponential\SqlRowStorage;
 use Netgen\Layouts\Persistence\Handler\BlockHandlerInterface;
 use Netgen\Layouts\Persistence\Handler\CollectionHandlerInterface;
 use Netgen\Layouts\Persistence\Handler\LayoutHandlerInterface;
@@ -76,6 +78,8 @@ use function str_starts_with;
 trait TestCaseTrait
 {
     use DatabaseTrait;
+
+    private RowStorageInterface $rowStorage;
 
     private Gateway $gateway;
 
@@ -111,7 +115,8 @@ trait TestCaseTrait
             $this->executeStatements('setval', __DIR__ . '/../../../_fixtures/exponential/schema');
         }
 
-        $this->gateway = new Gateway($this->databaseConnection, new LayoutTypeFilter(['admin_', 'mail_']));
+        $this->rowStorage = new SqlRowStorage($this->databaseConnection);
+        $this->gateway = new Gateway($this->rowStorage, new LayoutTypeFilter(['admin_', 'mail_']));
         $this->definitions = $this->createDefinitions();
         $this->identifierMap = new IdentifierMap($this->definitions);
         $this->localeMapper = new LocaleMapper($this->gateway, 'en');
@@ -123,9 +128,9 @@ trait TestCaseTrait
             776,
         );
         $this->parameterNormalizer = new ParameterNormalizer($this->referenceResolver);
-        $this->changeNotifier = new ChangeNotifier($this->databaseConnection, $this->gateway);
-        $this->layoutVersions = new LayoutVersions($this->databaseConnection, $this->gateway);
-        $this->layoutWriter = new LayoutWriter($this->databaseConnection, $this->gateway, $this->changeNotifier, $this->layoutVersions);
+        $this->changeNotifier = new ChangeNotifier($this->rowStorage, $this->gateway);
+        $this->layoutVersions = new LayoutVersions($this->rowStorage, $this->gateway);
+        $this->layoutWriter = new LayoutWriter($this->rowStorage, $this->gateway, $this->changeNotifier, $this->layoutVersions);
         $this->blockSettings = new BlockSettings($this->gateway);
     }
 
@@ -216,13 +221,13 @@ trait TestCaseTrait
 
     private function createLayoutResolverHandler(): LayoutResolverHandlerInterface
     {
-        $draftStorage = new RuleDraftStorage($this->databaseConnection, $this->gateway);
+        $draftStorage = new RuleDraftStorage($this->rowStorage, $this->gateway);
 
         return new LayoutResolverHandler(
             $this->gateway,
             $this->identifierMap,
             new RuleMatcher(),
-            new RuleWriter($this->databaseConnection, $this->gateway, $draftStorage, $this->changeNotifier),
+            new RuleWriter($this->rowStorage, $this->gateway, $draftStorage, $this->changeNotifier),
             $draftStorage,
         );
     }

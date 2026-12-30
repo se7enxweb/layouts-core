@@ -12,6 +12,7 @@ use Netgen\Layouts\API\Values\Block\Block;
 use Netgen\Layouts\API\Values\Layout\Layout;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
 use Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter;
+use Netgen\Layouts\Persistence\Exponential\SqlRowStorage;
 use Netgen\Layouts\Persistence\Storage\StorageSelector;
 use Netgen\Layouts\View\View\BlockView;
 use Netgen\Layouts\View\View\LayoutView;
@@ -55,7 +56,7 @@ final class ExponentialMaxAgeListenerTest extends TestCase
         }
 
         $listener = new ExponentialMaxAgeListener(
-            new StorageSelector(new Gateway(self::createStub(Connection::class), new LayoutTypeFilter([])), $storage),
+            new StorageSelector(new Gateway(new SqlRowStorage(self::createStub(Connection::class)), new LayoutTypeFilter([])), $storage),
             $maxAge,
         );
 
@@ -72,7 +73,7 @@ final class ExponentialMaxAgeListenerTest extends TestCase
         $connection->method('getDatabasePlatform')->willReturn(new SQLitePlatform());
         $connection->method('executeQuery')->willThrowException(new InvalidArgumentException('No connection'));
 
-        $selector = new StorageSelector(new Gateway($connection, new LayoutTypeFilter([])));
+        $selector = new StorageSelector(new Gateway(new SqlRowStorage($connection), new LayoutTypeFilter([])));
         self::assertFalse($selector->useExponential());
 
         $response = new Response();

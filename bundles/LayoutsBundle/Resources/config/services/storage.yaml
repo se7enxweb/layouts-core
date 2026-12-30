@@ -72,10 +72,17 @@ services:
         arguments:
             - "%netgen_layouts.exponential.excluded_layout_type_prefixes%"
 
+    # To be replaced for databases which are not asked with SQL
+    netgen_layouts.persistence.exponential.row_storage:
+        class: Netgen\Layouts\Persistence\Exponential\SqlRowStorage
+        arguments:
+            - "@database_connection"
+            - "@netgen_layouts.persistence.exponential.row_inserter"
+
     netgen_layouts.persistence.exponential.gateway:
         class: Netgen\Layouts\Persistence\Exponential\Gateway
         arguments:
-            - "@database_connection"
+            - "@netgen_layouts.persistence.exponential.row_storage"
             - "@netgen_layouts.persistence.exponential.layout_type_filter"
             - "@request_stack"
 
@@ -134,11 +141,10 @@ services:
     netgen_layouts.persistence.exponential.layout_writer:
         class: Netgen\Layouts\Persistence\Exponential\LayoutWriter
         arguments:
-            - "@database_connection"
+            - "@netgen_layouts.persistence.exponential.row_storage"
             - "@netgen_layouts.persistence.exponential.gateway"
             - "@netgen_layouts.persistence.exponential.change_notifier"
             - "@netgen_layouts.persistence.exponential.layout_versions"
-            - "@netgen_layouts.persistence.exponential.row_inserter"
 
     # To be replaced for databases which return the ID of a new row in another way
     netgen_layouts.persistence.exponential.row_inserter:
@@ -149,7 +155,7 @@ services:
     netgen_layouts.persistence.exponential.layout_versions:
         class: Netgen\Layouts\Persistence\Exponential\LayoutVersions
         arguments:
-            - "@database_connection"
+            - "@netgen_layouts.persistence.exponential.row_storage"
             - "@netgen_layouts.persistence.exponential.gateway"
             - "@?logger"
 
@@ -183,7 +189,7 @@ services:
     netgen_layouts.persistence.exponential.change_notifier:
         class: Netgen\Layouts\Persistence\Exponential\ChangeNotifier
         arguments:
-            - "@database_connection"
+            - "@netgen_layouts.persistence.exponential.row_storage"
             - "@netgen_layouts.persistence.exponential.gateway"
 
     netgen_layouts.persistence.exponential.parameter_denormalizer:
@@ -197,17 +203,16 @@ services:
     netgen_layouts.persistence.exponential.rule_draft_storage:
         class: Netgen\Layouts\Persistence\Exponential\RuleDraftStorage
         arguments:
-            - "@database_connection"
+            - "@netgen_layouts.persistence.exponential.row_storage"
             - "@netgen_layouts.persistence.exponential.gateway"
 
     netgen_layouts.persistence.exponential.rule_writer:
         class: Netgen\Layouts\Persistence\Exponential\RuleWriter
         arguments:
-            - "@database_connection"
+            - "@netgen_layouts.persistence.exponential.row_storage"
             - "@netgen_layouts.persistence.exponential.gateway"
             - "@netgen_layouts.persistence.exponential.rule_draft_storage"
             - "@netgen_layouts.persistence.exponential.change_notifier"
-            - "@netgen_layouts.persistence.exponential.row_inserter"
 
     netgen_layouts.persistence.exponential.layout.handler:
         class: Netgen\Layouts\Persistence\Exponential\Handler\LayoutHandler
