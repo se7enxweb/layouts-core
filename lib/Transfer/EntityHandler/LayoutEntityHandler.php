@@ -32,6 +32,7 @@ use function array_flip;
 use function array_key_exists;
 use function array_keys;
 use function date;
+use function in_array;
 use function is_array;
 use function sprintf;
 
@@ -86,7 +87,7 @@ final class LayoutEntityHandler implements EntityHandlerInterface
 
         $layoutDraft = $this->layoutService->createLayout($createStruct);
         $this->addTranslations($layoutDraft, $data);
-        $this->processZones($layoutDraft, $data);
+        $this->processZones($layoutDraft, $data, $layoutDraft->availableLocales);
 
         return $this->layoutService->publishLayout($layoutDraft);
     }
@@ -95,10 +96,11 @@ final class LayoutEntityHandler implements EntityHandlerInterface
      * Processes zones in the given $layout from the $layoutData.
      *
      * @param array<string, mixed> $layoutData
+     * @param string[] $draftLocales Languages which the draft had from the beginning
      *
      * @throws \Netgen\Layouts\Exception\RuntimeException If data is not consistent
      */
-    private function processZones(Layout $layout, array $layoutData): void
+    private function processZones(Layout $layout, array $layoutData, array $draftLocales): void
     {
         foreach ($layout->zones as $zone) {
             if (!array_key_exists($zone->identifier, $layoutData['zones'])) {
@@ -107,7 +109,7 @@ final class LayoutEntityHandler implements EntityHandlerInterface
                 );
             }
 
-            $this->processZone($zone, $layoutData['zones'][$zone->identifier]);
+            $this->processZone($zone, $layoutData['zones'][$zone->identifier], $draftLocales);
         }
     }
 
@@ -121,6 +123,11 @@ final class LayoutEntityHandler implements EntityHandlerInterface
         $translationLocales = $this->extractTranslationLocales($layoutData);
 
         foreach ($translationLocales as $locale) {
+            // Drafts stored by Exponential have all languages of the site
+            if (in_array($locale, $layout->availableLocales, true)) {
+                continue;
+            }
+
             $this->layoutService->addTranslation($layout, $locale, $layoutData['main_locale']);
         }
     }
@@ -141,15 +148,17 @@ final class LayoutEntityHandler implements EntityHandlerInterface
     }
 
     /**
-     * Update all translations of the given block with the $translationsData.
+     * Update all translations of the given block with the parameters in $blockData, which are indexed by translation locale.
      *
-     * $translationsData is an array of parameters, indexed by translation locale.
+     * A language which the storage gave to the draft can be missing in the data, unless the data says that the block has it.
+     * The block is shown in the main language then.
      *
-     * @param array<string, mixed> $translationsData
+     * @param array<string, mixed> $blockData
+     * @param string[] $draftLocales
      *
      * @throws \Netgen\Layouts\Exception\RuntimeException If translation data is not consistent
      */
-    private function updateBlockTranslations(Block $block, array $translationsData): void
+    private function updateBlockTranslations(Block $block, array $blockData, array $draftLocales): void
     {
         $mainLocale = $block->mainLocale;
 
@@ -158,13 +167,17 @@ final class LayoutEntityHandler implements EntityHandlerInterface
                 continue;
             }
 
-            if (!array_key_exists($locale, $translationsData)) {
+            if (!array_key_exists($locale, $blockData['parameters'])) {
+                if (in_array($locale, $draftLocales, true) && !in_array($locale, $blockData['available_locales'], true)) {
+                    continue;
+                }
+
                 throw new RuntimeException(
                     sprintf('Could not find locale "%s" in the given block data', $locale),
                 );
             }
 
-            $this->updateBlockTranslation($block, $translationsData[$locale], $locale);
+            $this->updateBlockTranslation($block, $blockData['parameters'][$locale], $locale);
         }
     }
 
@@ -226,10 +239,11 @@ final class LayoutEntityHandler implements EntityHandlerInterface
      * Creates blocks in the given $zone or links linked zone to it.
      *
      * @param array<string, mixed> $zoneData
+     * @param string[] $draftLocales Languages which the draft had from the beginning
      */
-    private function processZone(Zone $zone, array $zoneData): void
+    private function processZone(Zone $zone, array $zoneData, array $draftLocales): void
     {
-        $this->createBlocks($zone, $zoneData['blocks']);
+        $this->createBlocks($zone, $zoneData['blocks'], $draftLocales);
         if (is_array($zoneData['linked_zone'])) {
             $this->linkZone($zone, $zoneData['linked_zone']);
         }
@@ -251,11 +265,12 @@ final class LayoutEntityHandler implements EntityHandlerInterface
      * Create blocks in the given $zone from the given $blocksData.
      *
      * @param array<string, mixed> $blocksData
+     * @param string[] $draftLocales Languages which the draft had from the beginning
      */
-    private function createBlocks(Zone $zone, array $blocksData): void
+    private function createBlocks(Zone $zone, array $blocksData, array $draftLocales): void
     {
         foreach ($blocksData as $blockData) {
-            $this->createBlockInZone($zone, $blockData);
+            $this->createBlockInZone($zone, $blockData, $draftLocales);
         }
     }
 
@@ -263,14 +278,15 @@ final class LayoutEntityHandler implements EntityHandlerInterface
      * Create a block in the given $zone from the given $blockData.
      *
      * @param array<string, mixed> $blockData
+     * @param string[] $draftLocales Languages which the draft had from the beginning
      */
-    private function createBlockInZone(Zone $zone, array $blockData): void
+    private function createBlockInZone(Zone $zone, array $blockData, array $draftLocales): void
     {
         $blockCreateStruct = $this->buildBlockCreateStruct($blockData);
         $block = $this->blockService->createBlockInZone($blockCreateStruct, $zone);
 
-        $this->updateBlockTranslations($block, $blockData['parameters']);
-        $this->processPlaceholderBlocks($block, $blockData['placeholders']);
+        $this->updateBlockTranslations($block, $blockData, $draftLocales);
+        $this->processPlaceholderBlocks($block, $blockData['placeholders'], $draftLocales);
         $this->processCollections($block, $blockData['collections']);
     }
 
@@ -278,14 +294,15 @@ final class LayoutEntityHandler implements EntityHandlerInterface
      * Create a block in the given $targetBlock and $placeholder from the given $blockData.
      *
      * @param array<string, mixed> $blockData
+     * @param string[] $draftLocales Languages which the draft had from the beginning
      */
-    private function createBlock(Block $targetBlock, string $placeholder, array $blockData): void
+    private function createBlock(Block $targetBlock, string $placeholder, array $blockData, array $draftLocales): void
     {
         $blockCreateStruct = $this->buildBlockCreateStruct($blockData);
         $block = $this->blockService->createBlock($blockCreateStruct, $targetBlock, $placeholder);
 
-        $this->updateBlockTranslations($block, $blockData['parameters']);
-        $this->processPlaceholderBlocks($block, $blockData['placeholders']);
+        $this->updateBlockTranslations($block, $blockData, $draftLocales);
+        $this->processPlaceholderBlocks($block, $blockData['placeholders'], $draftLocales);
         $this->processCollections($block, $blockData['collections']);
     }
 
@@ -293,12 +310,13 @@ final class LayoutEntityHandler implements EntityHandlerInterface
      * Creates sub-blocks in $targetBlock from provided placeholder $data.
      *
      * @param array<string, mixed> $data
+     * @param string[] $draftLocales Languages which the draft had from the beginning
      */
-    private function processPlaceholderBlocks(Block $targetBlock, array $data): void
+    private function processPlaceholderBlocks(Block $targetBlock, array $data, array $draftLocales): void
     {
         foreach ($data as $placeholder => $placeholderData) {
             foreach ($placeholderData['blocks'] as $blockData) {
-                $this->createBlock($targetBlock, $placeholder, $blockData);
+                $this->createBlock($targetBlock, $placeholder, $blockData, $draftLocales);
             }
         }
     }
