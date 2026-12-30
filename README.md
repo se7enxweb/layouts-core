@@ -244,3 +244,9 @@ standards. Please check the code for any CS violations before submitting patches
 ```
 $ php-cs-fixer fix
 ```
+
+## Copyright
+
+Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
+
+The copyright notices of the original authors stay valid.
