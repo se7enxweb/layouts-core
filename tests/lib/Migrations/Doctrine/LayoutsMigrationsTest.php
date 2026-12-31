@@ -6,8 +6,10 @@ namespace Netgen\Layouts\Tests\Migrations\Doctrine;
 
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\OraclePlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\DBAL\Schema\Table;
 use Doctrine\Migrations\Configuration\Connection\ExistingConnection;
 use Doctrine\Migrations\Configuration\Migration\ConfigurationArray;
@@ -56,7 +58,12 @@ final class LayoutsMigrationsTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->createDatabaseConnection();
+        $platform = $this->createDatabaseConnection()->getDatabasePlatform();
+
+        if ($platform instanceof SQLServerPlatform || $platform instanceof OraclePlatform) {
+            self::markTestSkipped('IdentityColumnsTest has the tests for SQL Server and Oracle.');
+        }
+
         $this->dropTables();
 
         if ($this->databaseConnection->getDatabasePlatform() instanceof SQLitePlatform) {
@@ -67,7 +74,12 @@ final class LayoutsMigrationsTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->dropTables();
+        $platform = $this->databaseConnection->getDatabasePlatform();
+
+        if (!$platform instanceof SQLServerPlatform && !$platform instanceof OraclePlatform) {
+            $this->dropTables();
+        }
+
         $this->closeDatabase();
     }
 

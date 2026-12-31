@@ -203,6 +203,10 @@ You can also use PostgreSQL:
 $ DATABASE=pgsql://user:pass@localhost/nglayouts composer test
 ```
 
+The tests of the storage and of the migrations also run on SQL Server and
+Oracle, with the drivers from the package `se7enxweb/doctrine-schema`. The job
+`sqlserver-oracle` in `.github/workflows/tests.yml` shows how.
+
 ### Layout editing app REST API tests
 
 Run the REST API tests for layout editing app by calling `composer test-api`
