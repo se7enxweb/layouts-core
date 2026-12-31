@@ -84,7 +84,14 @@ final class IdentityColumnsTest extends TestCase
         // The draft of a group has the ID of the group
         $this->databaseConnection->insert('nglayouts_rule_group', ['id' => 2, 'status' => 0] + $row);
         $this->databaseConnection->insert('nglayouts_rule_group', ['uuid' => '91168ed3-86f9-55ea-b153-101f96f2c136'] + $row);
-        self::assertSame(3, (int) $this->databaseConnection->lastInsertId());
+
+        // Oracle takes an ID from the counter also for a row which has one, so an ID can be left out
+        $newId = (int) $this->databaseConnection->lastInsertId();
+        self::assertGreaterThan(2, $newId);
+        self::assertSame(
+            '91168ed3-86f9-55ea-b153-101f96f2c136',
+            $this->databaseConnection->fetchOne('SELECT uuid FROM nglayouts_rule_group WHERE id = ?', [$newId]),
+        );
     }
 
     public function testMissingIndexIsCreatedAgain(): void
