@@ -213,7 +213,7 @@ jobs:
         if: ${{ matrix.db == 'oracle' }}
 
       - run: >-
-          vendor/bin/phpunit -c phpunit.xml --stop-on-error --stop-on-failure --log-junit junit.xml
+          vendor/bin/phpunit -c phpunit.xml --log-junit junit.xml
           tests/lib/Migrations tests/lib/Persistence/Doctrine tests/lib/Layout/Resolver/TargetHandler
 
       - name: Enough tests have run
