@@ -21,11 +21,13 @@ use Netgen\Layouts\Layout\Type\Zone;
 use Netgen\Layouts\Parameters\ParameterDefinition;
 use Netgen\Layouts\Parameters\ParameterType;
 use Netgen\Layouts\Persistence\Doctrine\TransactionHandler;
+use Netgen\Layouts\Persistence\Exponential\Definitions;
 use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
 use Netgen\Layouts\Persistence\Storage\StorageSelector;
 use Netgen\Layouts\Persistence\TransactionHandlerInterface;
 use Netgen\Layouts\Tests\Core\CoreTestCase;
 use Netgen\Layouts\Tests\Persistence\Exponential\TestCaseTrait;
+use Netgen\Layouts\Tests\Stubs\Container;
 use Netgen\Layouts\Transfer\EntityHandler\LayoutEntityHandler;
 use PHPUnit\Framework\Attributes\CoversClass;
 
@@ -46,6 +48,7 @@ final class LayoutImportTest extends CoreTestCase
         createBlockHandler as protected;
         createCollectionHandler as protected;
         createLayoutResolverHandler as protected;
+        createDefinitions as private createCommonDefinitions;
     }
 
     private const string LAYOUT_UUID = 'eeeeeeee-1111-4111-8111-eeeeeeeeeeee';
@@ -228,6 +231,26 @@ final class LayoutImportTest extends CoreTestCase
     protected function createTransactionHandler(): TransactionHandlerInterface
     {
         return new TransactionHandler($this->databaseConnection);
+    }
+
+    /**
+     * The storage reads the parameters of a query by the same definitions as the import.
+     */
+    private function createDefinitions(): Definitions
+    {
+        $this->createCommonDefinitions();
+
+        $this->registries = new Container(
+            [
+                'layout_type' => $this->registries->get('layout_type'),
+                'block_definition' => $this->registries->get('block_definition'),
+                'query_type' => $this->createQueryTypeRegistry(),
+                'target_type' => $this->registries->get('target_type'),
+                'condition_type' => $this->registries->get('condition_type'),
+            ],
+        );
+
+        return new Definitions($this->registries);
     }
 
     /**
