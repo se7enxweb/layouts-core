@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Persistence\Doctrine\QueryHandler;
 
+use Doctrine\DBAL\Platforms\OraclePlatform;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\DBAL\Types\Types;
 use Netgen\Layouts\Persistence\Values\Status;
 
+use function array_key_exists;
 use function is_int;
 use function is_string;
 
@@ -48,6 +50,32 @@ trait QueryHandlerTrait
     ): void {
         $query->andWhere($query->expr()->eq($statusColumn, ':' . $paramName))
             ->setParameter($paramName, $status->value, Types::INTEGER);
+    }
+
+    /**
+     * Returns all rows of the query, with the names of the columns which can be without a value.
+     *
+     * Oracle knows no difference between an empty text and no value, and its driver returns an empty text for both.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function fetchRows(QueryBuilder $query, string ...$nullableColumns): array
+    {
+        $rows = $query->fetchAllAssociative();
+
+        if (!$this->connection->getDatabasePlatform() instanceof OraclePlatform) {
+            return $rows;
+        }
+
+        foreach ($rows as $index => $row) {
+            foreach ($nullableColumns as $column) {
+                if (array_key_exists($column, $row) && $row[$column] === '') {
+                    $rows[$index][$column] = null;
+                }
+            }
+        }
+
+        return $rows;
     }
 
     /**

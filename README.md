@@ -205,7 +205,9 @@ $ DATABASE=pgsql://user:pass@localhost/nglayouts composer test
 
 The tests of the storage and of the migrations also run on SQL Server and
 Oracle, with the drivers from the package `se7enxweb/doctrine-schema`. The job
-`sqlserver-oracle` in `.github/workflows/tests.yml` shows how.
+`sqlserver-oracle` in `.github/workflows/tests.yml` shows how. Tables which
+version 2.0.2 or earlier created on these two databases cannot store a layout:
+create them again.
 
 ### Layout editing app REST API tests
 

@@ -99,7 +99,7 @@ final class CollectionQueryHandler
         $this->applyIdCondition($query, $itemId, 'i.id', 'i.uuid');
         $this->applyStatusCondition($query, $status, 'i.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'value', 'view_type');
     }
 
     /**
@@ -121,7 +121,7 @@ final class CollectionQueryHandler
 
         $this->applyStatusCondition($query, $collection->status, 'i.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'value', 'view_type');
     }
 
     /**
@@ -141,7 +141,7 @@ final class CollectionQueryHandler
 
         $query->addOrderBy('i.position', 'ASC');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'value', 'view_type');
     }
 
     /**
@@ -213,7 +213,7 @@ final class CollectionQueryHandler
         $this->applyIdCondition($query, $slotId, 's.id', 's.uuid');
         $this->applyStatusCondition($query, $status, 's.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'view_type');
     }
 
     /**
@@ -233,7 +233,7 @@ final class CollectionQueryHandler
 
         $query->addOrderBy('s.position', 'ASC');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'view_type');
     }
 
     /**

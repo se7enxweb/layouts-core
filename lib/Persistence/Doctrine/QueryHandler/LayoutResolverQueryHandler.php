@@ -51,7 +51,7 @@ final class LayoutResolverQueryHandler
         $this->applyIdCondition($query, $ruleId, 'r.id', 'r.uuid');
         $this->applyStatusCondition($query, $status, 'r.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'layout_uuid');
     }
 
     /**
@@ -72,7 +72,7 @@ final class LayoutResolverQueryHandler
         $this->applyStatusCondition($query, $layout->status, 'r.status');
         $this->applyOffsetAndLimit($query, $offset, $limit);
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'layout_uuid');
     }
 
     /**
@@ -116,7 +116,7 @@ final class LayoutResolverQueryHandler
         $this->applyStatusCondition($query, $ruleGroup->status, 'r.status');
         $this->applyOffsetAndLimit($query, $offset, $limit);
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'layout_uuid');
     }
 
     /**
@@ -175,7 +175,7 @@ final class LayoutResolverQueryHandler
         $targetHandler = $this->getTargetHandler($targetType);
         $targetHandler->handleQuery($query, $targetValue);
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'layout_uuid');
     }
 
     /**
@@ -274,7 +274,7 @@ final class LayoutResolverQueryHandler
         $this->applyIdCondition($query, $targetId, 't.id', 't.uuid');
         $this->applyStatusCondition($query, $status, 't.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'value');
     }
 
     /**
@@ -293,7 +293,7 @@ final class LayoutResolverQueryHandler
 
         $this->applyStatusCondition($query, $rule->status, 't.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'value');
     }
 
     /**

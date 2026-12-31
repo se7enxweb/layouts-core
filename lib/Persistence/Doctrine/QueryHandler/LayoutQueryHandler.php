@@ -279,7 +279,7 @@ final class LayoutQueryHandler
         $this->applyIdCondition($query, $layoutId, 'l.id', 'l.uuid');
         $this->applyStatusCondition($query, $status, 'l.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'linked_layout_uuid', 'linked_zone_identifier');
     }
 
     /**
@@ -298,7 +298,7 @@ final class LayoutQueryHandler
 
         $this->applyStatusCondition($query, $layout->status, 'z.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'linked_layout_uuid', 'linked_zone_identifier');
     }
 
     /**
