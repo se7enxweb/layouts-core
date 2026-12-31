@@ -7,6 +7,11 @@ namespace Netgen\Bundle\LayoutsBundle\Tests\Command;
 use ArrayIterator;
 use Netgen\Bundle\LayoutsBundle\Command\ImportCommand;
 use Netgen\Layouts\API\Values\LayoutResolver\Rule;
+use Netgen\Layouts\Persistence\Exponential\Gateway;
+use Netgen\Layouts\Persistence\Exponential\LayoutTypeFilter;
+use Netgen\Layouts\Persistence\Exponential\RowStorageInterface;
+use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
+use Netgen\Layouts\Persistence\Storage\StorageSelector;
 use Netgen\Layouts\Transfer\Input\ImporterInterface;
 use Netgen\Layouts\Transfer\Input\Result\ErrorResult;
 use Netgen\Layouts\Transfer\Input\Result\ResultInterface;
@@ -27,6 +32,8 @@ final class ImportCommandTest extends TestCase
     private const string FILE_UUID = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 
     private const string NEW_UUID = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
+
+    private string $storage = StorageSelector::STORAGE_PLATFORM;
 
     public function testImport(): void
     {
@@ -67,17 +74,37 @@ final class ImportCommandTest extends TestCase
         self::assertStringNotContainsString('will be created again', $this->getDisplay($tester));
     }
 
-    private function createSuccess(string $uuid): SuccessResult
+    public function testItemsWithoutContentAreTold(): void
     {
-        return new SuccessResult('rule', ['id' => self::FILE_UUID], Uuid::fromString($uuid), new Rule());
+        $items = [
+            ['id' => 'item-1', 'position' => 0, 'value' => 'known', 'value_type' => 'ibexa_location'],
+            ['id' => 'item-2', 'position' => 3, 'value' => null, 'value_type' => 'ibexa_location'],
+        ];
+        $result = $this->createSuccess(self::FILE_UUID, ['zones' => ['main' => ['blocks' => [['collections' => ['default' => ['items' => $items]]]]]]]);
+
+        $this->storage = StorageSelector::STORAGE_EXPONENTIAL;
+        self::assertStringContainsString('have no content in the file, and were left out: 1', $this->getDisplay($this->import('copy', $result)));
+
+        // The other storage has such items
+        $this->storage = StorageSelector::STORAGE_PLATFORM;
+        self::assertStringNotContainsString('were left out', $this->getDisplay($this->import('copy', $result)));
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function createSuccess(string $uuid, array $data = []): SuccessResult
+    {
+        return new SuccessResult('rule', ['id' => self::FILE_UUID] + $data, Uuid::fromString($uuid), new Rule());
     }
 
     private function import(string $mode, ResultInterface ...$results): CommandTester
     {
+        $gateway = new Gateway(self::createStub(RowStorageInterface::class), new LayoutTypeFilter([]));
         $importer = self::createStub(ImporterInterface::class);
         $importer->method('importData')->willReturn(new ArrayIterator($results));
 
-        $tester = new CommandTester(new ImportCommand($importer));
+        $tester = new CommandTester(new ImportCommand($importer, new StorageCapabilities(new StorageSelector($gateway, $this->storage))));
         $tester->execute(['file' => __FILE__, '--mode' => $mode]);
 
         return $tester;

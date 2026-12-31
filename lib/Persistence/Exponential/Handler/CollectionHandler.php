@@ -8,6 +8,7 @@ use Closure;
 use Netgen\Layouts\Exception\BadStateException;
 use Netgen\Layouts\Exception\NotFoundException;
 use Netgen\Layouts\Exception\Persistence\ReadOnlyStorageException;
+use Netgen\Layouts\Parameters\ParameterDefinitionCollectionInterface;
 use Netgen\Layouts\Persistence\Exponential\BlockSettings;
 use Netgen\Layouts\Persistence\Exponential\Definitions;
 use Netgen\Layouts\Persistence\Exponential\Gateway;
@@ -1059,13 +1060,22 @@ final class CollectionHandler implements CollectionHandlerInterface
             throw ReadOnlyStorageException::cannotStore(sprintf('lists cannot be filled by the "%s" query', $type));
         }
 
+        $storedValues = $query->parameters[$query->mainLocale];
+        $queryType = $this->definitions->getQueryType($type);
+        $unusedNames = $queryType !== null ? $this->getUnusedParameters($queryType, $storedValues) : [];
+
         foreach ($values as $name => $value) {
-            if (!$this->isSame($value, $query->parameters[$query->mainLocale][$name] ?? null)) {
+            // Read as the default value, if one is required
+            if ($value === null && in_array($name, $unusedNames, true)) {
+                continue;
+            }
+
+            if (!$this->isSame($value, $storedValues[$name] ?? null)) {
                 $mappedLocation = $name === 'parent_location_id' && is_numeric($value) ? $this->referenceResolver->getMappedLocation((int) $value) : null;
                 if ($mappedLocation !== null) {
                     throw ReadOnlyStorageException::notSaved(
                         sprintf(
-                            'the location with the ID %d cannot be used in "%s", because the settings of Exponential Layouts use this ID for the location "%s" (NexusNodeMap in explayouts.ini, netgen_layouts.exponential.location_map here)',
+                            'the location with the ID %d cannot be used in "%s", because the settings of Exponential Layouts use this ID for the location "%s" (NexusNodeMap in explayouts.ini, netgen_layouts.exponential.location_map here). If the site has no such location, set the ID to itself in both settings',
                             $value,
                             $name,
                             $mappedLocation,
@@ -1076,6 +1086,35 @@ final class CollectionHandler implements CollectionHandlerInterface
                 throw ReadOnlyStorageException::cannotStore(sprintf('the value of "%s" cannot be stored without changing it', $name));
             }
         }
+    }
+
+    /**
+     * Returns the names of the parameters in groups which are not active, e.g. of the filter by content type if the
+     * query does not filter by it. No value of them changes what the query finds.
+     *
+     * @param array<string, mixed> $values
+     *
+     * @return string[]
+     */
+    private function getUnusedParameters(ParameterDefinitionCollectionInterface $definitions, array $values): array
+    {
+        $names = [];
+
+        foreach ($definitions->parameterDefinitions as $name => $definition) {
+            if (!$definition->isCompound) {
+                continue;
+            }
+
+            $isReversed = $definition->hasOption('reverse') && $definition->getOption('reverse') === true;
+            $isActive = (bool) ($values[$name] ?? false) !== $isReversed;
+
+            $names = [
+                ...$names,
+                ...($isActive ? $this->getUnusedParameters($definition, $values) : array_keys($this->parameterNormalizer->flatten($definition))),
+            ];
+        }
+
+        return $names;
     }
 
     /**

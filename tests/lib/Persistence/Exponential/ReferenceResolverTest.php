@@ -41,6 +41,17 @@ final class ReferenceResolverTest extends TestCase
         self::assertNull($this->referenceResolver->getMappedLocation(97));
     }
 
+    /**
+     * A site can take a location out of the shipped settings this way.
+     */
+    public function testLocationMappedToItself(): void
+    {
+        $referenceResolver = new ReferenceResolver($this->gateway, [190 => 190]);
+
+        self::assertNull($referenceResolver->getMappedLocation(190));
+        self::assertSame(190, $referenceResolver->resolveLocationId(190));
+    }
+
     public function testComponentContent(): void
     {
         self::assertSame(205, $this->referenceResolver->resolveComponentContentId(757));

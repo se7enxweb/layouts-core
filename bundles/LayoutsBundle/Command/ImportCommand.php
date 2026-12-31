@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Netgen\Bundle\LayoutsBundle\Command;
 
 use Netgen\Layouts\Exception\RuntimeException;
+use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
 use Netgen\Layouts\Transfer\Input\ImporterInterface;
 use Netgen\Layouts\Transfer\Input\ImportMode;
 use Netgen\Layouts\Transfer\Input\ImportOptions;
@@ -20,8 +21,10 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
 
+use function array_key_exists;
 use function file_exists;
 use function file_get_contents;
+use function is_array;
 use function is_string;
 use function sprintf;
 
@@ -34,6 +37,7 @@ final class ImportCommand extends Command
 
     public function __construct(
         private ImporterInterface $importer,
+        private ?StorageCapabilities $storageCapabilities = null,
     ) {
         // Parent constructor call is mandatory in commands registered as services
         parent::__construct();
@@ -115,6 +119,11 @@ final class ImportCommand extends Command
                     ) . ($isNewUuid ? sprintf(', it has the UUID %s in the file', $result->data['id']) : ''),
                 );
 
+                $itemCount = $this->storageCapabilities?->supportsMissingContent() === false ? $this->countItemsWithoutContent($result->data) : 0;
+                if ($itemCount > 0) {
+                    $this->io->note(sprintf('Items of lists which have no content in the file, and were left out: %d', $itemCount));
+                }
+
                 continue;
             }
 
@@ -132,6 +141,25 @@ final class ImportCommand extends Command
         }
 
         return $errorCount;
+    }
+
+    /**
+     * Returns the number of items whose content was already missing on the site from which the file comes.
+     *
+     * @param mixed[] $data
+     */
+    private function countItemsWithoutContent(array $data): int
+    {
+        $itemCount = 0;
+
+        foreach ($data as $value) {
+            if (is_array($value)) {
+                $isMissing = array_key_exists('value', $value) && $value['value'] === null && isset($value['value_type'], $value['position']);
+                $itemCount += $isMissing ? 1 : $this->countItemsWithoutContent($value);
+            }
+        }
+
+        return $itemCount;
     }
 
     /**

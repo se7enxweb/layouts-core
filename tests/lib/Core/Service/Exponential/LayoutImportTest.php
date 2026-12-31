@@ -6,6 +6,7 @@ namespace Netgen\Layouts\Tests\Core\Service\Exponential;
 
 use Netgen\Layouts\API\Values\Block\Block;
 use Netgen\Layouts\API\Values\Collection\Collection;
+use Netgen\Layouts\API\Values\Collection\Query;
 use Netgen\Layouts\Collection\Item\ItemDefinition;
 use Netgen\Layouts\Collection\QueryType\QueryType;
 use Netgen\Layouts\Collection\Registry\ItemDefinitionRegistry;
@@ -20,13 +21,19 @@ use Netgen\Layouts\Layout\Type\Zone;
 use Netgen\Layouts\Parameters\ParameterDefinition;
 use Netgen\Layouts\Parameters\ParameterType;
 use Netgen\Layouts\Persistence\Doctrine\TransactionHandler;
+use Netgen\Layouts\Persistence\Exponential\Definitions;
 use Netgen\Layouts\Persistence\Storage\StorageCapabilities;
 use Netgen\Layouts\Persistence\Storage\StorageSelector;
 use Netgen\Layouts\Persistence\TransactionHandlerInterface;
 use Netgen\Layouts\Tests\Core\CoreTestCase;
 use Netgen\Layouts\Tests\Persistence\Exponential\TestCaseTrait;
+use Netgen\Layouts\Tests\Stubs\Container;
 use Netgen\Layouts\Transfer\EntityHandler\LayoutEntityHandler;
 use PHPUnit\Framework\Attributes\CoversClass;
+
+use function json_decode;
+
+use const JSON_THROW_ON_ERROR;
 
 /**
  * Imports layouts into the storage of Exponential, where the draft of a layout has all languages of the site. These are
@@ -41,6 +48,7 @@ final class LayoutImportTest extends CoreTestCase
         createBlockHandler as protected;
         createCollectionHandler as protected;
         createLayoutResolverHandler as protected;
+        createDefinitions as private createCommonDefinitions;
     }
 
     private const string LAYOUT_UUID = 'eeeeeeee-1111-4111-8111-eeeeeeeeeeee';
@@ -107,12 +115,16 @@ final class LayoutImportTest extends CoreTestCase
         $this->importList(['items' => [$this->getItemData(0, 'known'), $this->getItemData(1, 'unknown')]]);
     }
 
-    public function testItemWithoutContentInTheFileIsRefused(): void
+    /**
+     * The site from which the file comes did not have the content any more, and did not show the item.
+     */
+    public function testItemWithoutContentInTheFileIsLeftOut(): void
     {
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('There is no content in the file for the item "item-3" of a list, at position 3');
+        $collection = $this->importList(['items' => [$this->getItemData(0, 'known'), $this->getItemData(3, null)], 'query' => $this->getQueryData(false, 'known')]);
 
-        $this->importList(['items' => [$this->getItemData(3, null)]]);
+        self::assertCount(1, $collection->items);
+        self::assertSame(152, $collection->getItem(0)?->value);
+        self::assertTrue($collection->hasQuery);
     }
 
     public function testQuery(): void
@@ -133,6 +145,29 @@ final class LayoutImportTest extends CoreTestCase
     public function testMissingContentWhichIsNotUsedIsNoError(): void
     {
         self::assertTrue($this->importList(['query' => $this->getQueryData(true, 'unknown')])->hasQuery);
+    }
+
+    /**
+     * The file has no values for the parts of a filter which is switched off, also not for the required ones.
+     */
+    public function testQueryWithoutFilter(): void
+    {
+        $query = $this->importList(['query' => $this->getFilterData(false, null, null)])->query;
+
+        self::assertInstanceOf(Query::class, $query);
+        self::assertFalse($query->getParameter('filter_by_content_type')->value);
+        self::assertSame(152, $query->getParameter('parent_location_id')->value);
+        self::assertNull($this->loadLastQueryParameters()['content_types_filter']);
+    }
+
+    public function testQueryWithFilter(): void
+    {
+        $query = $this->importList(['query' => $this->getFilterData(true, ['ng_article'], 'exclude')])->query;
+
+        self::assertInstanceOf(Query::class, $query);
+        self::assertTrue($query->getParameter('filter_by_content_type')->value);
+        self::assertSame(['ng_article'], $query->getParameter('content_types')->value);
+        self::assertSame('exclude', $query->getParameter('content_types_filter')->value);
     }
 
     protected function createItemDefinitionRegistry(): ItemDefinitionRegistry
@@ -176,6 +211,15 @@ final class LayoutImportTest extends CoreTestCase
                                     false,
                                     ['parent_location_id' => $locationType],
                                 ],
+                                'filter_by_content_type' => [
+                                    new ParameterType\Compound\BooleanType(),
+                                    [],
+                                    false,
+                                    [
+                                        'content_types' => [new ParameterType\ChoiceType(), ['multiple' => true, 'options' => ['Article' => 'ng_article', 'News' => 'ng_news']]],
+                                        'content_types_filter' => [new ParameterType\ChoiceType(), ['options' => ['Include' => 'include', 'Exclude' => 'exclude']], 'include', [], true],
+                                    ],
+                                ],
                             ],
                         ),
                     ],
@@ -187,6 +231,26 @@ final class LayoutImportTest extends CoreTestCase
     protected function createTransactionHandler(): TransactionHandlerInterface
     {
         return new TransactionHandler($this->databaseConnection);
+    }
+
+    /**
+     * The storage reads the parameters of a query by the same definitions as the import.
+     */
+    private function createDefinitions(): Definitions
+    {
+        $this->createCommonDefinitions();
+
+        $this->registries = new Container(
+            [
+                'layout_type' => $this->registries->get('layout_type'),
+                'block_definition' => $this->registries->get('block_definition'),
+                'query_type' => $this->createQueryTypeRegistry(),
+                'target_type' => $this->registries->get('target_type'),
+                'condition_type' => $this->registries->get('condition_type'),
+            ],
+        );
+
+        return new Definitions($this->registries);
     }
 
     /**
@@ -245,6 +309,44 @@ final class LayoutImportTest extends CoreTestCase
     private function getQueryData(bool $useCurrentLocation, string $remoteId): array
     {
         return ['query_type' => 'ibexa_content_search', 'parameters' => ['en_GB' => ['use_current_location' => $useCurrentLocation, 'parent_location_id' => $remoteId]]];
+    }
+
+    /**
+     * @param string[]|null $contentTypes
+     *
+     * @return array<string, mixed>
+     */
+    private function getFilterData(bool $isActive, ?array $contentTypes, ?string $filter): array
+    {
+        return [
+            'query_type' => 'ibexa_content_search',
+            'parameters' => [
+                'en_GB' => [
+                    'use_current_location' => false,
+                    'parent_location_id' => 'known',
+                    'filter_by_content_type' => $isActive,
+                    'content_types' => $contentTypes,
+                    'content_types_filter' => $filter,
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function loadLastQueryParameters(): array
+    {
+        $parameters = json_decode(
+            (string) $this->databaseConnection->fetchOne('SELECT parameters FROM explayouts_collection_query ORDER BY id DESC LIMIT 1'),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+
+        self::assertIsArray($parameters);
+
+        return $parameters;
     }
 
     /**
