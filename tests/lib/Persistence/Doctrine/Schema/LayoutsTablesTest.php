@@ -50,9 +50,13 @@ final class LayoutsTablesTest extends TestCase
     public static function identityColumnsDataProvider(): iterable
     {
         yield 'MySQL' => [new MySQLPlatform(), false];
+
         yield 'PostgreSQL' => [new PostgreSQLPlatform(), false];
+
         yield 'SQLite' => [new SQLitePlatform(), false];
+
         yield 'SQL Server' => [new SQLServerPlatform(), true];
+
         yield 'Oracle' => [new OraclePlatform(), true];
     }
 }

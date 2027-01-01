@@ -84,6 +84,7 @@ trait DatabaseTrait
         $parameters = $dsnParser->parse($this->databaseUri);
 
         // SQL Server and Oracle need the drivers of the Exponential Platform, from the package "se7enxweb/doctrine-schema"
+        /** @var class-string<\Doctrine\DBAL\Driver>|null $driverClass */
         $driverClass = match ($this->databaseServer) {
             'sqlsrv' => 'Ibexa\DoctrineSchema\Database\SqlServer\SqlServerDriver',
             'oci8' => 'Ibexa\DoctrineSchema\Database\Oracle\OracleDriver',

@@ -57,7 +57,7 @@ trait QueryHandlerTrait
      *
      * Oracle knows no difference between an empty text and no value, and its driver returns an empty text for both.
      *
-     * @return list<array<string, mixed>>
+     * @return array<int, array<string, mixed>>
      */
     private function fetchRows(QueryBuilder $query, string ...$nullableColumns): array
     {
