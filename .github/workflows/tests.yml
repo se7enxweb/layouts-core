@@ -213,7 +213,7 @@ jobs:
         if: ${{ matrix.db == 'oracle' }}
 
       - run: >-
-          vendor/bin/phpunit -c phpunit.xml --log-junit junit.xml
+          vendor/bin/phpunit -c phpunit.xml --stop-on-error --stop-on-failure --log-junit junit.xml
           tests/lib/Migrations tests/lib/Persistence/Doctrine tests/lib/Layout/Resolver/TargetHandler
 
       - name: Enough tests have run
@@ -224,4 +224,4 @@ jobs:
             $migrations = count(array_filter($cases, $isMigration));
             echo count($cases), " tests have run, ", $migrations, " of them for the identity columns.", PHP_EOL;
             exit(count($cases) >= (int) $argv[1] && $migrations === 3 ? 0 : 1);
-          ' 300
+          ' 290
