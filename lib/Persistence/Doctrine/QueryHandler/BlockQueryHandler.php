@@ -38,7 +38,7 @@ final class BlockQueryHandler
         $this->applyIdCondition($query, $blockId, 'b.id', 'b.uuid');
         $this->applyStatusCondition($query, $status, 'b.status');
 
-        $blocksData = $query->fetchAllAssociative();
+        $blocksData = $this->fetchRows($query, 'placeholder');
 
         // Inject the parent UUID into the result
         // This is to avoid inner joining the block table with itself
@@ -75,7 +75,7 @@ final class BlockQueryHandler
 
         $this->applyStatusCondition($query, $layout->status, 'b.status');
 
-        $blocksData = $query->fetchAllAssociative();
+        $blocksData = $this->fetchRows($query, 'placeholder');
 
         // Map block IDs to UUIDs to inject parent UUID into the result
         // This is to avoid inner joining the block table with itself
@@ -121,7 +121,7 @@ final class BlockQueryHandler
 
         $this->applyStatusCondition($query, $block->status, 'b.status');
 
-        $blocksData = $query->fetchAllAssociative();
+        $blocksData = $this->fetchRows($query, 'placeholder');
 
         // Map block IDs to UUIDs to inject parent UUID into the result
         // This is to avoid inner joining the block table with itself
@@ -497,7 +497,7 @@ final class BlockQueryHandler
     private function getBlockSelectQuery(): QueryBuilder
     {
         $query = $this->connection->createQueryBuilder();
-        $query->select('DISTINCT b.*, bt.*')
+        $this->selectDistinct($query, 'b.*, bt.*')
             ->from('nglayouts_block', 'b')
             ->innerJoin(
                 'b',
@@ -518,7 +518,7 @@ final class BlockQueryHandler
     private function getBlockWithLayoutSelectQuery(): QueryBuilder
     {
         $query = $this->connection->createQueryBuilder();
-        $query->select('DISTINCT b.*, bt.*, l.uuid as layout_uuid')
+        $this->selectDistinct($query, 'b.*, bt.*, l.uuid as layout_uuid')
             ->from('nglayouts_block', 'b')
             ->innerJoin(
                 'b',

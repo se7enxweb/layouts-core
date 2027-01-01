@@ -40,7 +40,7 @@ final class LayoutQueryHandler
         $this->applyIdCondition($query, $layoutId, 'l.id', 'l.uuid');
         $this->applyStatusCondition($query, $status, 'l.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query);
     }
 
     /**
@@ -191,7 +191,7 @@ final class LayoutQueryHandler
 
         $query->orderBy('l.name', 'ASC');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query);
     }
 
     /**
@@ -225,7 +225,7 @@ final class LayoutQueryHandler
 
         $query->orderBy('l.name', 'ASC');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query);
     }
 
     /**
@@ -279,7 +279,7 @@ final class LayoutQueryHandler
         $this->applyIdCondition($query, $layoutId, 'l.id', 'l.uuid');
         $this->applyStatusCondition($query, $status, 'l.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'linked_layout_uuid', 'linked_zone_identifier');
     }
 
     /**
@@ -298,7 +298,7 @@ final class LayoutQueryHandler
 
         $this->applyStatusCondition($query, $layout->status, 'z.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'linked_layout_uuid', 'linked_zone_identifier');
     }
 
     /**
@@ -593,7 +593,7 @@ final class LayoutQueryHandler
     private function getLayoutSelectQuery(): QueryBuilder
     {
         $query = $this->connection->createQueryBuilder();
-        $query->select('DISTINCT l.*, lt.*')
+        $this->selectDistinct($query, 'l.*, lt.*')
             ->from('nglayouts_layout', 'l')
             ->innerJoin(
                 'l',

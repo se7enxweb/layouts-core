@@ -99,7 +99,7 @@ final class CollectionQueryHandler
         $this->applyIdCondition($query, $itemId, 'i.id', 'i.uuid');
         $this->applyStatusCondition($query, $status, 'i.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'value', 'view_type');
     }
 
     /**
@@ -121,7 +121,7 @@ final class CollectionQueryHandler
 
         $this->applyStatusCondition($query, $collection->status, 'i.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'value', 'view_type');
     }
 
     /**
@@ -141,7 +141,7 @@ final class CollectionQueryHandler
 
         $query->addOrderBy('i.position', 'ASC');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'value', 'view_type');
     }
 
     /**
@@ -156,7 +156,7 @@ final class CollectionQueryHandler
         $this->applyIdCondition($query, $queryId, 'q.id', 'q.uuid');
         $this->applyStatusCondition($query, $status, 'q.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query);
     }
 
     /**
@@ -198,7 +198,7 @@ final class CollectionQueryHandler
 
         $this->applyStatusCondition($query, $collection->status, 'q.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query);
     }
 
     /**
@@ -213,7 +213,7 @@ final class CollectionQueryHandler
         $this->applyIdCondition($query, $slotId, 's.id', 's.uuid');
         $this->applyStatusCondition($query, $status, 's.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'view_type');
     }
 
     /**
@@ -233,7 +233,7 @@ final class CollectionQueryHandler
 
         $query->addOrderBy('s.position', 'ASC');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'view_type');
     }
 
     /**
@@ -885,7 +885,7 @@ final class CollectionQueryHandler
     private function getItemSelectQuery(): QueryBuilder
     {
         $query = $this->connection->createQueryBuilder();
-        $query->select('DISTINCT i.*, c.uuid AS collection_uuid')
+        $this->selectDistinct($query, 'i.*, c.uuid AS collection_uuid')
             ->from('nglayouts_collection_item', 'i')
             ->innerJoin(
                 'i',
@@ -906,7 +906,7 @@ final class CollectionQueryHandler
     private function getQuerySelectQuery(): QueryBuilder
     {
         $query = $this->connection->createQueryBuilder();
-        $query->select('DISTINCT q.*, qt.*, c.uuid as collection_uuid')
+        $this->selectDistinct($query, 'q.*, qt.*, c.uuid as collection_uuid')
             ->from('nglayouts_collection_query', 'q')
             ->innerJoin(
                 'q',

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Netgen\Layouts\Persistence\Doctrine\Schema;
 
 use Doctrine\DBAL\Platforms\AbstractPlatform;
+use Doctrine\DBAL\Platforms\OraclePlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\Sequence;
 use Doctrine\DBAL\Schema\Table;
@@ -317,7 +319,10 @@ final class LayoutsTables
             $statements[] = $statement;
         }
 
-        $statements[] = "INSERT INTO nglayouts_rule_group (id, status, uuid, depth, path, parent_id, name, description) VALUES (1, 1, '00000000-0000-0000-0000-000000000000', 0, '/1/', NULL, 'Root', '')";
+        // An identity column does not count an ID written by hand, so the root group takes the first one of the new table
+        $statements[] = self::hasIdentityColumns($platform) ?
+            "INSERT INTO nglayouts_rule_group (status, uuid, depth, path, parent_id, name, description) VALUES (1, '00000000-0000-0000-0000-000000000000', 0, '/1/', NULL, 'Root', '')" :
+            "INSERT INTO nglayouts_rule_group (id, status, uuid, depth, path, parent_id, name, description) VALUES (1, 1, '00000000-0000-0000-0000-000000000000', 0, '/1/', NULL, 'Root', '')";
         $statements[] = sprintf(
             'INSERT INTO nglayouts_rule_group_data (rule_group_id, enabled, priority) VALUES (1, %s, 0)',
             $platform instanceof PostgreSQLPlatform ? 'TRUE' : '1',
@@ -362,6 +367,14 @@ final class LayoutsTables
         return $schema;
     }
 
+    /**
+     * Returns if new IDs come from the column itself, as in the tables of the Exponential Platform on these databases.
+     */
+    private static function hasIdentityColumns(AbstractPlatform $platform): bool
+    {
+        return $platform instanceof SQLServerPlatform || $platform instanceof OraclePlatform;
+    }
+
     private static function addColumn(Table $table, string $columnName, string $type, AbstractPlatform $platform): void
     {
         $options = ['notnull' => !str_starts_with($type, '?')];
@@ -374,6 +387,8 @@ final class LayoutsTables
             $options['fixed'] = true;
         } elseif ($columnName === 'id' && $platform instanceof PostgreSQLPlatform) {
             $options['default'] = sprintf("nextval('%s_id_seq')", $table->getName());
+        } elseif ($columnName === 'id' && self::hasIdentityColumns($platform)) {
+            $options['autoincrement'] = true;
         }
 
         $table->addColumn($columnName, $type === 'uuid' ? Types::STRING : $type, $options);

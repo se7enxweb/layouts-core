@@ -51,7 +51,7 @@ final class LayoutResolverQueryHandler
         $this->applyIdCondition($query, $ruleId, 'r.id', 'r.uuid');
         $this->applyStatusCondition($query, $status, 'r.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'layout_uuid');
     }
 
     /**
@@ -72,7 +72,7 @@ final class LayoutResolverQueryHandler
         $this->applyStatusCondition($query, $layout->status, 'r.status');
         $this->applyOffsetAndLimit($query, $offset, $limit);
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'layout_uuid');
     }
 
     /**
@@ -116,7 +116,7 @@ final class LayoutResolverQueryHandler
         $this->applyStatusCondition($query, $ruleGroup->status, 'r.status');
         $this->applyOffsetAndLimit($query, $offset, $limit);
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'layout_uuid');
     }
 
     /**
@@ -175,7 +175,7 @@ final class LayoutResolverQueryHandler
         $targetHandler = $this->getTargetHandler($targetType);
         $targetHandler->handleQuery($query, $targetValue);
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'layout_uuid');
     }
 
     /**
@@ -190,7 +190,7 @@ final class LayoutResolverQueryHandler
         $this->applyIdCondition($query, $ruleGroupId, 'rg.id', 'rg.uuid');
         $this->applyStatusCondition($query, $status, 'rg.status');
 
-        $ruleGroupsData = $query->fetchAllAssociative();
+        $ruleGroupsData = $this->fetchRows($query);
 
         // Inject the parent UUID into the result
         // This is to avoid inner joining the block table with itself
@@ -231,7 +231,7 @@ final class LayoutResolverQueryHandler
         $this->applyStatusCondition($query, $ruleGroup->status, 'rg.status');
         $this->applyOffsetAndLimit($query, $offset, $limit);
 
-        $ruleGroupsData = $query->fetchAllAssociative();
+        $ruleGroupsData = $this->fetchRows($query);
 
         foreach ($ruleGroupsData as &$ruleGroupData) {
             $ruleGroupData['parent_uuid'] = $ruleGroup->uuid;
@@ -274,7 +274,7 @@ final class LayoutResolverQueryHandler
         $this->applyIdCondition($query, $targetId, 't.id', 't.uuid');
         $this->applyStatusCondition($query, $status, 't.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'value');
     }
 
     /**
@@ -293,7 +293,7 @@ final class LayoutResolverQueryHandler
 
         $this->applyStatusCondition($query, $rule->status, 't.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query, 'value');
     }
 
     /**
@@ -308,7 +308,7 @@ final class LayoutResolverQueryHandler
         $this->applyIdCondition($query, $conditionId, 'c.id', 'c.uuid');
         $this->applyStatusCondition($query, $status, 'c.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query);
     }
 
     /**
@@ -327,7 +327,7 @@ final class LayoutResolverQueryHandler
 
         $this->applyStatusCondition($query, $rule->status, 'c.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query);
     }
 
     /**
@@ -342,7 +342,7 @@ final class LayoutResolverQueryHandler
         $this->applyIdCondition($query, $conditionId, 'c.id', 'c.uuid');
         $this->applyStatusCondition($query, $status, 'c.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query);
     }
 
     /**
@@ -361,7 +361,7 @@ final class LayoutResolverQueryHandler
 
         $this->applyStatusCondition($query, $ruleGroup->status, 'c.status');
 
-        return $query->fetchAllAssociative();
+        return $this->fetchRows($query);
     }
 
     /**
@@ -1314,7 +1314,7 @@ final class LayoutResolverQueryHandler
     private function getRuleSelectQuery(): QueryBuilder
     {
         $query = $this->connection->createQueryBuilder();
-        $query->select('DISTINCT r.*', 'rd.*, l.uuid AS layout_uuid')
+        $this->selectDistinct($query, 'r.*, rd.*, l.uuid AS layout_uuid')
             ->from('nglayouts_rule', 'r')
             ->innerJoin(
                 'r',
@@ -1340,7 +1340,7 @@ final class LayoutResolverQueryHandler
     private function getRuleGroupSelectQuery(): QueryBuilder
     {
         $query = $this->connection->createQueryBuilder();
-        $query->select('DISTINCT rg.*', 'rgd.*')
+        $this->selectDistinct($query, 'rg.*, rgd.*')
             ->from('nglayouts_rule_group', 'rg')
             ->innerJoin(
                 'rg',
@@ -1358,7 +1358,7 @@ final class LayoutResolverQueryHandler
     private function getTargetSelectQuery(): QueryBuilder
     {
         $query = $this->connection->createQueryBuilder();
-        $query->select('DISTINCT t.*, r.uuid AS rule_uuid')
+        $this->selectDistinct($query, 't.*, r.uuid AS rule_uuid')
             ->from('nglayouts_rule_target', 't')
             ->innerJoin(
                 't',
@@ -1379,7 +1379,7 @@ final class LayoutResolverQueryHandler
     private function getRuleConditionSelectQuery(): QueryBuilder
     {
         $query = $this->connection->createQueryBuilder();
-        $query->select('DISTINCT c.*, cr.rule_id, r.uuid AS rule_uuid')
+        $this->selectDistinct($query, 'c.*, cr.rule_id, r.uuid AS rule_uuid')
             ->from('nglayouts_rule_condition', 'c')
             ->innerJoin(
                 'c',
@@ -1409,7 +1409,7 @@ final class LayoutResolverQueryHandler
     private function getRuleGroupConditionSelectQuery(): QueryBuilder
     {
         $query = $this->connection->createQueryBuilder();
-        $query->select('DISTINCT c.*, crg.rule_group_id, rg.uuid AS rule_group_uuid')
+        $this->selectDistinct($query, 'c.*, crg.rule_group_id, rg.uuid AS rule_group_uuid')
             ->from('nglayouts_rule_condition', 'c')
             ->innerJoin(
                 'c',
