@@ -10,8 +10,11 @@ use Doctrine\DBAL\Types\Types;
 use Netgen\Layouts\Persistence\Values\Status;
 
 use function array_key_exists;
+use function array_values;
+use function implode;
 use function is_int;
 use function is_string;
+use function serialize;
 
 trait QueryHandlerTrait
 {
@@ -53,6 +56,17 @@ trait QueryHandlerTrait
     }
 
     /**
+     * Selects each row once. The columns include one with a long text.
+     *
+     * Oracle cannot compare long texts, so there the method fetchRows() leaves out the repeated rows. Use this
+     * with a limit only if the query finds no row twice.
+     */
+    private function selectDistinct(QueryBuilder $query, string ...$columns): QueryBuilder
+    {
+        return $query->select(($this->isOracle() ? '' : 'DISTINCT ') . implode(', ', $columns));
+    }
+
+    /**
      * Returns all rows of the query, with the names of the columns which can be without a value.
      *
      * Oracle knows no difference between an empty text and no value, and its driver returns an empty text for both.
@@ -63,19 +77,27 @@ trait QueryHandlerTrait
     {
         $rows = $query->fetchAllAssociative();
 
-        if (!$this->connection->getDatabasePlatform() instanceof OraclePlatform) {
+        if (!$this->isOracle()) {
             return $rows;
         }
 
-        foreach ($rows as $index => $row) {
+        $distinctRows = [];
+        foreach ($rows as $row) {
             foreach ($nullableColumns as $column) {
                 if (array_key_exists($column, $row) && $row[$column] === '') {
-                    $rows[$index][$column] = null;
+                    $row[$column] = null;
                 }
             }
+
+            $distinctRows[serialize($row)] = $row;
         }
 
-        return $rows;
+        return array_values($distinctRows);
+    }
+
+    private function isOracle(): bool
+    {
+        return $this->connection->getDatabasePlatform() instanceof OraclePlatform;
     }
 
     /**

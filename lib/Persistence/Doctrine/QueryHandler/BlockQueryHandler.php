@@ -497,7 +497,7 @@ final class BlockQueryHandler
     private function getBlockSelectQuery(): QueryBuilder
     {
         $query = $this->connection->createQueryBuilder();
-        $query->select('DISTINCT b.*, bt.*')
+        $this->selectDistinct($query, 'b.*, bt.*')
             ->from('nglayouts_block', 'b')
             ->innerJoin(
                 'b',
@@ -518,7 +518,7 @@ final class BlockQueryHandler
     private function getBlockWithLayoutSelectQuery(): QueryBuilder
     {
         $query = $this->connection->createQueryBuilder();
-        $query->select('DISTINCT b.*, bt.*, l.uuid as layout_uuid')
+        $this->selectDistinct($query, 'b.*, bt.*, l.uuid as layout_uuid')
             ->from('nglayouts_block', 'b')
             ->innerJoin(
                 'b',
