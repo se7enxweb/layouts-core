@@ -79,7 +79,8 @@ final class IdentityColumnsTest extends TestCase
         ];
 
         $this->databaseConnection->insert('nglayouts_rule_group', $row);
-        self::assertSame(2, (int) $this->databaseConnection->lastInsertId());
+        $groupId = (int) $this->databaseConnection->lastInsertId();
+        self::assertSame(2, $groupId);
 
         // The draft of a group has the ID of the group
         $this->databaseConnection->insert('nglayouts_rule_group', ['id' => 2, 'status' => 0] + $row);

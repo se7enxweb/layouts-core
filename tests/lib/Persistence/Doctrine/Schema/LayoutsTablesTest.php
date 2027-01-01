@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Netgen\Layouts\Tests\Persistence\Doctrine\Schema;
 
+use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Platforms\MySQLPlatform;
 use Doctrine\DBAL\Platforms\OraclePlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
-use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Netgen\Layouts\Persistence\Doctrine\Schema\LayoutsTables;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -53,7 +53,7 @@ final class LayoutsTablesTest extends TestCase
 
         yield 'PostgreSQL' => [new PostgreSQLPlatform(), false];
 
-        yield 'SQLite' => [new SQLitePlatform(), false];
+        yield 'SQLite' => [DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true])->getDatabasePlatform(), false];
 
         yield 'SQL Server' => [new SQLServerPlatform(), true];
 
